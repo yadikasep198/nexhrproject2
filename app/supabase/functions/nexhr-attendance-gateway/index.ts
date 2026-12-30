@@ -853,6 +853,23 @@ Deno.serve(async (req: Request) => {
         if (error) return jsonResponse({ error: error.message }, 400, origin);
         return jsonResponse(data, 200, origin);
       }
+      case "get_overtime_policy": {
+        const workDate = String(payload.work_date ?? new Date().toISOString().slice(0, 10));
+        const workSystem = String(payload.work_system ?? "FIVE_DAY");
+        if (!/^\\d{4}-\\d{2}-\\d{2}$/.test(workDate)) {
+          return jsonResponse({ error: "work_date must use YYYY-MM-DD" }, 400, origin);
+        }
+        if (!["FIVE_DAY", "SIX_DAY", "SHIFT_FLEXIBLE", "CUSTOM"].includes(workSystem)) {
+          return jsonResponse({ error: "work_system is invalid" }, 400, origin);
+        }
+        const { data, error } = await supabase.rpc("rpc_get_overtime_policy", {
+          p_tenant_id: tenantId,
+          p_work_date: workDate,
+          p_work_system: workSystem,
+        });
+        if (error) return jsonResponse({ error: error.message }, 403, origin);
+        return jsonResponse(data, 200, origin);
+      }
       case "list_overtime_requests": {
         let query = supabase
           .from("overtime_requests")
