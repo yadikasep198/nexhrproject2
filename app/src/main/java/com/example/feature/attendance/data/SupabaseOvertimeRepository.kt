@@ -15,6 +15,7 @@ import java.util.Calendar
 import java.util.Date
 import java.util.Locale
 import java.util.TimeZone
+import java.util.concurrent.ConcurrentHashMap
 import java.util.UUID
 
 /**
@@ -26,7 +27,7 @@ class SupabaseOvertimeRepository(
   private val accessTokenProvider: suspend () -> String?,
   private val dataSource: SupabaseAttendanceCoreDataSource = SupabaseAttendanceCoreDataSource(),
 ) : OvertimeRepository {
-  private val versions = mutableMapOf<String, Int>()
+  private val versions = ConcurrentHashMap<String, Int>()
 
   override suspend fun getPolicy(): Result<OvertimePolicy> = safely {
     // Client validation is advisory only. The server RPC remains authoritative.
@@ -151,8 +152,15 @@ class SupabaseOvertimeRepository(
 
   private fun parseClock(raw: String): AttendanceClockTime? {
     if (raw.isBlank() || raw == "null") return null
-    val time = raw.substringAfter('T', raw).take(5)
-    return AttendanceClockTime.parse(time)
+    val normalized = raw.replace(Regex("\\.\\d+(?=[+-]\\d{2}:?\\d{2}$|Z$)"), "")
+    val parser = SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ssXXX", Locale.US).apply {
+      isLenient = false
+    }
+    val instant = runCatching { parser.parse(normalized) }.getOrNull() ?: return null
+    val localFormatter = SimpleDateFormat("HH:mm", Locale.US).apply {
+      timeZone = TimeZone.getTimeZone("Asia/Jakarta")
+    }
+    return AttendanceClockTime.parse(localFormatter.format(instant))
   }
 
   private fun timestamp(
