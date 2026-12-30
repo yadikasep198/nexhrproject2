@@ -29,6 +29,7 @@ data class OvertimeUiState(
   val isSubmitting: Boolean = false,
   val errorMessage: String? = null,
   val policy: OvertimePolicy = OvertimePolicy(),
+  val policyConfigured: Boolean = false,
   val requests: List<OvertimeRequest> = emptyList(),
   val summary: OvertimeSummary =
     OvertimeSummary(
@@ -76,9 +77,10 @@ class OvertimeViewModel(
             state.copy(
               isLoading = false,
               policy = policyResult.getOrDefault(state.policy),
+              policyConfigured = policyResult.isSuccess,
               requests = list,
               summary = computeSummary(list),
-              errorMessage = null,
+              errorMessage = policyResult.exceptionOrNull()?.localizedMessage,
             )
           }
         }
@@ -106,6 +108,12 @@ class OvertimeViewModel(
   fun submit(saveAsDraft: Boolean = false) {
     val state = _uiState.value
     if (state.isSubmitting) return
+    if (!state.policyConfigured && !saveAsDraft) {
+      _uiState.update {
+        it.copy(formError = "Pengajuan belum dapat dikirim. HR tenant harus mengonfigurasi dan memverifikasi kebijakan lembur terlebih dahulu.")
+      }
+      return
+    }
 
     viewModelScope.launch {
       val parsedDate = AttendanceDate.parseIso(state.dateInput)
