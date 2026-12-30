@@ -18,6 +18,8 @@ interface NexAuthRepository {
   suspend fun signIn(email: String, password: String): AuthenticationState = signIn(email, password, rememberSession = true)
   suspend fun signIn(email: String, password: String, rememberSession: Boolean): AuthenticationState
   suspend fun refreshSession(): AuthenticationState
+  /** Returns the current authenticated user's access token without exposing it to UI state. */
+  suspend fun currentAccessToken(): String? = null
   suspend fun switchTenant(targetTenantId: String): AuthenticationState
   suspend fun submitCompanyRegistration(request: CompanyRegistrationRequestDto): Result<CompanyRegistrationResult>
   suspend fun activateOwnerAccount(request: OwnerActivationRequest): Result<OwnerActivationResult>
@@ -111,6 +113,19 @@ class SupabaseNexAuthRepository(
       }
       err.toAuthenticationState(normalizedEmail)
     }
+  }
+
+  override suspend fun currentAccessToken(): String? = mutex.withLock {
+    val tokens = sessionStore.loadTokens() ?: return@withLock null
+    if (!configProvider().isConfigured) return@withLock null
+    val valid = if (tokens.isExpiredAt(clockMs())) {
+      try {
+        dataSource.refreshSession(tokens.refreshToken, tokens.email).also(sessionStore::saveTokens)
+      } catch (_: AuthBackendException) {
+        return@withLock null
+      }
+    } else tokens
+    valid.accessToken.takeIf { it.isNotBlank() }
   }
 
   override suspend fun refreshSession(): AuthenticationState = mutex.withLock {
