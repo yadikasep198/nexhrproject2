@@ -63,8 +63,7 @@ import com.example.feature.manager.performance.presentation.ManagerPerformanceSc
 import com.example.feature.manager.workforce.presentation.ManagerWorkforceScreen
 import com.example.feature.profile.presentation.EmployeeProfileScreen
 import com.example.feature.profile.presentation.ProfileViewModel
-import com.example.feature.regulatory.core.domain.RegulatoryContext
-import com.example.feature.regulatory.presentation.RegulatoryIntelligenceScreen
+import com.example.feature.regulatory.presentation.RegulatoryLiveHost
 import com.example.feature.workforce.core.domain.WorkforceContext
 import com.example.feature.workforce.presentation.WorkforceIntelligenceScreen
 import com.example.feature.anomaly.core.domain.AnomalyContext
@@ -393,16 +392,8 @@ fun ManagerAppShell(
     }
   }
   if (showRegulatoryHub) {
-    RegulatoryIntelligenceScreen(
-      context =
-        RegulatoryContext(
-          tenantId = state.context.tenantId,
-          companyName = state.context.companyName,
-          actorId = state.context.managerEmployeeId,
-          actorName = state.context.managerName,
-          role = NexRole.DEPARTMENT_MANAGER,
-          departmentId = state.context.departmentId,
-        ),
+    RegulatoryLiveHost(
+      authViewModel = authViewModel,
       onBack = { showRegulatoryHub = false },
     )
   }
