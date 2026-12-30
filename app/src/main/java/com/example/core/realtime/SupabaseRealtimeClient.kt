@@ -80,13 +80,13 @@ class SupabaseRealtimeClient(
     val config = configProvider()
     check(config.isConfigured) { "Supabase belum dikonfigurasi." }
     val base = config.projectUrl.trim().trimEnd('/').toHttpUrl()
-    val wsUrl = base.newBuilder()
+    val wsHttpUrl = base.newBuilder()
       .scheme("https")
       .encodedPath("/realtime/v1/websocket")
       .addQueryParameter("apikey", config.publishableAnonKey)
       .addQueryParameter("vsn", "1.0.0")
       .build()
-    val wsUrl = wsUrl.toString().replaceFirst("https://", "wss://")
+    val wsUrl = wsHttpUrl.toString().replaceFirst("https://", "wss://")
     val topic = "realtime:tenant-$tenantId"
     var socket: WebSocket? = null
     var heartbeat: Job? = null
