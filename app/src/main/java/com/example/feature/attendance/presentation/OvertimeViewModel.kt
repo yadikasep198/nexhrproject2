@@ -40,7 +40,7 @@ data class OvertimeUiState(
       rejectedCount = 0,
     ),
   val showForm: Boolean = false,
-  val dateInput: String = AttendancePreviewSeed.DEFAULT_TODAY.toIsoString(),
+  val dateInput: String = java.text.SimpleDateFormat("yyyy-MM-dd", java.util.Locale.US).format(java.util.Date()),
   val startTimeInput: String = "18:00",
   val endTimeInput: String = "20:00",
   val crossesMidnight: Boolean = false,
@@ -49,7 +49,7 @@ data class OvertimeUiState(
   val attachmentNote: String = "",
   val formError: String? = null,
   val feedbackMessage: String? = null,
-  val isPreviewData: Boolean = true,
+  val isPreviewData: Boolean = false,
 )
 
 class OvertimeViewModel(
@@ -144,8 +144,8 @@ class OvertimeViewModel(
       val newRequest =
         OvertimeRequest(
           id = "",
-          tenantId = AttendancePreviewSeed.TENANT_ID,
-          employeeId = AttendancePreviewSeed.EMPLOYEE_ID,
+          tenantId = "",
+          employeeId = "",
           date = valid.date,
           startTime = valid.startTime,
           endTime = valid.endTime,
@@ -155,9 +155,9 @@ class OvertimeViewModel(
           workDone = state.workDoneInput.trim(),
           attachmentName = state.attachmentNote.trim().ifBlank { null },
           status = if (saveAsDraft) ApprovalStatus.DRAFT else ApprovalStatus.PENDING_APPROVAL,
-          submittedAtLabel = "Baru saja • Pratinjau",
-          approverName = "Siti Rahmawati",
-          isPreviewData = true,
+          submittedAtLabel = "Baru saja",
+          approverName = "Alur persetujuan tenant",
+          isPreviewData = false,
         )
 
       overtimeRepository
@@ -175,8 +175,8 @@ class OvertimeViewModel(
               attachmentNote = "",
               crossesMidnight = false,
               feedbackMessage =
-                if (saveAsDraft) "Draft lembur disimpan (pratinjau lokal)."
-                else "Pengajuan lembur masuk antrean pratinjau • Menunggu koneksi Supabase.",
+                if (saveAsDraft) "Draft lembur berhasil disimpan ke server."
+                else "Pengajuan lembur berhasil dikirim ke server untuk persetujuan.",
             )
           }
         }
@@ -201,7 +201,7 @@ class OvertimeViewModel(
             it.copy(
               requests = updatedList,
               summary = computeSummary(updatedList),
-              feedbackMessage = "Pengajuan lembur dibatalkan (pratinjau lokal).",
+              feedbackMessage = "Pengajuan lembur berhasil dibatalkan di server.",
             )
           }
         }
