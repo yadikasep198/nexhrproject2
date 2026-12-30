@@ -63,7 +63,7 @@ class SupabaseAttendanceHistoryRepository(
           throw SecurityException("Respons absensi mengandung tenant yang tidak sesuai.")
         }
         val date = AttendanceDate.parseIso(row.optString("work_date")) ?: continue
-        val state = row.optString("state").uppercase()
+        val state = row.optString("daily_status").uppercase()
         val checkInRaw = row.optString("check_in_at")
         val checkOutRaw = row.optString("check_out_at")
         val checkIn = parseClock(checkInRaw)
@@ -71,10 +71,12 @@ class SupabaseAttendanceHistoryRepository(
         val status = when (state) {
           "PRESENT" -> AttendanceDayBadgeStatus.PRESENT
           "LATE" -> AttendanceDayBadgeStatus.LATE
-          "LEAVE_OR_PERMIT" -> AttendanceDayBadgeStatus.PERMIT
-          "OFF" -> AttendanceDayBadgeStatus.OFF
+          "ON_LEAVE" -> AttendanceDayBadgeStatus.LEAVE
+          "HOLIDAY" -> AttendanceDayBadgeStatus.NATIONAL_HOLIDAY
+          "REST_DAY" -> AttendanceDayBadgeStatus.OFF
           "ABSENT" -> AttendanceDayBadgeStatus.ABSENT
-          "NOT_CHECKED_IN" -> if (date == today()) AttendanceDayBadgeStatus.TODAY else AttendanceDayBadgeStatus.ABSENT
+          "EARLY_DEPARTURE" -> AttendanceDayBadgeStatus.PRESENT
+          "INCOMPLETE", "PENDING_REVIEW" -> AttendanceDayBadgeStatus.PENDING_VERIFICATION
           else -> AttendanceDayBadgeStatus.PENDING_VERIFICATION
         }
         add(
@@ -86,7 +88,7 @@ class SupabaseAttendanceHistoryRepository(
             checkIn = checkIn,
             checkOut = checkOut,
             crossesMidnight = checkIn != null && checkOut != null && checkOut < checkIn,
-            durationMinutes = elapsedMinutes(checkIn, checkOut),
+            durationMinutes = row.optInt("working_duration_minutes", elapsedMinutes(checkIn, checkOut)).coerceAtLeast(0),
             lateMinutes = row.optInt("late_minutes", 0).coerceAtLeast(0),
             workplaceName = row.optString("workplace_name").ifBlank { "Lokasi kerja" },
             shiftName = "Shift",
