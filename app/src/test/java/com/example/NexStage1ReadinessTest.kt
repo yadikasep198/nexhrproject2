@@ -170,4 +170,18 @@ class NexStage1ReadinessTest {
     assertTrue(migration.contains("SET search_path TO 'pg_catalog', 'public', 'auth', 'extensions', 'pg_temp'"))
   }
 
+  @Test
+  fun phase09a_permission_helpers_require_active_membership_and_tenant_binding() {
+    val migration = resolveRepoFile("supabase/migrations/20261231_phase09a_active_membership_permission_helpers.sql").readText()
+    listOf("has_tenant_permission", "has_permission", "has_team_scope").forEach { helper ->
+      assertTrue(migration.contains("FUNCTION public.$helper"))
+    }
+    assertTrue(migration.contains("auth.jwt() ->> 'tenant_id'"))
+    assertTrue(migration.contains("m.lifecycle_state = 'ACTIVE'"))
+    assertTrue(migration.contains("m.status = 'ACTIVE'"))
+    assertTrue(migration.contains("m.expires_at IS NULL OR m.expires_at > now()"))
+    assertTrue(migration.contains("t.status NOT IN ('SUSPENDED','CLOSED','ARCHIVED')"))
+    assertTrue(migration.contains("SET search_path TO 'pg_catalog', 'public', 'auth', 'extensions', 'pg_temp'"))
+  }
+
 }
