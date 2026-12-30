@@ -51,6 +51,16 @@ data class RegulatoryUiState(
   val feedbackMessage: String? = null,
 )
 
+private data class RegulatoryRefreshResults(
+  val sources: Result<List<RegulatorySourceRecord>>,
+  val changes: Result<List<RegulatoryChangeEvent>>,
+  val analyses: Result<List<RegulatoryAnalysisRecord>>,
+  val impacts: Result<List<RegulatoryImpactAssessment>>,
+  val actions: Result<List<RegulatoryActionItem>>,
+  val notifications: Result<List<RegulatoryNotificationItem>>,
+  val audits: Result<List<RegulatoryAuditEntry>>,
+)
+
 class RegulatoryViewModel(
   private val repository: RegulatoryRepository,
   private val analysisService: RegulatoryAnalysisService = UnavailableBackendAnalysisService(),
@@ -96,15 +106,23 @@ class RegulatoryViewModel(
         val actions = async { repository.loadActions(ctx) }
         val notifications = async { repository.loadNotifications(ctx) }
         val audits = async { repository.loadAuditLogs(ctx) }
-        listOf(sources.await(), changes.await(), analyses.await(), impacts.await(), actions.await(), notifications.await(), audits.await())
+        RegulatoryRefreshResults(
+          sources = sources.await(),
+          changes = changes.await(),
+          analyses = analyses.await(),
+          impacts = impacts.await(),
+          actions = actions.await(),
+          notifications = notifications.await(),
+          audits = audits.await(),
+        )
       }
-      val sources = results[0].getOrDefault(emptyList())
-      val changes = results[1].getOrDefault(emptyList())
-      val analyses = results[2].getOrDefault(emptyList())
-      val impacts = results[3].getOrDefault(emptyList())
-      val actions = results[4].getOrDefault(emptyList())
-      val notifications = results[5].getOrDefault(emptyList())
-      val audits = results[6].getOrDefault(emptyList())
+      val sources = results.sources.getOrDefault(emptyList())
+      val changes = results.changes.getOrDefault(emptyList())
+      val analyses = results.analyses.getOrDefault(emptyList())
+      val impacts = results.impacts.getOrDefault(emptyList())
+      val actions = results.actions.getOrDefault(emptyList())
+      val notifications = results.notifications.getOrDefault(emptyList())
+      val audits = results.audits.getOrDefault(emptyList())
       val today = java.time.LocalDate.now().toString()
       val metrics = RegulatoryDashboardMetrics(
         totalRegistered = sources.size,
@@ -117,7 +135,7 @@ class RegulatoryViewModel(
         upcomingEffectiveCount = sources.count { it.effectiveDateIso >= today },
         isPreviewData = false,
       )
-      val firstFailure = results.firstNotNullOfOrNull { it.exceptionOrNull()?.message }
+      val firstFailure = listOf(results.sources, results.changes, results.analyses, results.impacts, results.actions, results.notifications, results.audits).firstNotNullOfOrNull { it.exceptionOrNull()?.message }
       _uiState.update {
         it.copy(
           isLoading = false,
