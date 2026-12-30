@@ -57,6 +57,7 @@ class NexPhase10JLaunchReadinessTest {
         "20261230_enterprise_smart_geofencing.sql",
         "20261230_phase02f_overtime_management.sql",
         "20261230_phase03a_leave_management.sql",
+        "20261230_phase03a_leave_management_remediation.sql",
       )
 
     val migrationsDir = resolveFile("supabase/migrations")
