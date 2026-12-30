@@ -41,7 +41,7 @@ class NexPhase01AComposeTest {
 
     composeTestRule.waitForIdle()
     composeTestRule.onNodeWithTag("unified_iam_portal").assertIsDisplayed()
-    composeTestRule.onNodeWithText("Sandbox Lokal").assertIsDisplayed()
+    composeTestRule.onNodeWithText("Siap Live").assertIsDisplayed()
 
     // 1. Attempt Platform Super Admin login from Android -> MUST BE REJECTED
     composeTestRule.onNodeWithTag("iam_portal_list").performScrollToNode(hasTestTag("iam_fill_super_admin"))
