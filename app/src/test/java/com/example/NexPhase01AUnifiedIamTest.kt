@@ -16,6 +16,8 @@ import com.example.core.auth.UnifiedIamCrypto
 import com.example.core.auth.UnifiedIamDirectoryState
 import com.example.core.auth.UnifiedIamEngine
 import com.example.core.model.NexRole
+import com.example.core.network.SupabaseConfig
+import com.example.core.network.SupabaseRuntimeConfig
 import com.example.feature.employee.presentation.NexViewModel
 import java.io.File
 import org.junit.Assert.assertEquals
