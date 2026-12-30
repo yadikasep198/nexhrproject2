@@ -41,4 +41,15 @@ class NexIndonesiaLaborComplianceFoundationTest {
     assertTrue(migration.contains("No legal rule is inserted or marked verified"))
     assertFalse(migration.contains("INSERT INTO public.regulatory_obligations"))
   }
+  @Test
+  fun tenant_compliance_configuration_requires_tenant_wide_scope_and_effective_dates() {
+    val migration = source("supabase/migrations/20261231_phase09a_tenant_scope_and_effective_dates.sql")
+    assertTrue(migration.contains("rpc_check_tenant_wide_permission"))
+    assertTrue(migration.contains("m.scope_type = 'TENANT'"))
+    assertTrue(migration.contains("m.lifecycle_state = 'ACTIVE'"))
+    assertTrue(migration.contains("m.expires_at IS NULL OR m.expires_at > now()"))
+    assertTrue(migration.contains("NEW.as_of_date < v_obligation.effective_date"))
+    assertTrue(migration.contains("NEW.as_of_date >= v_obligation.expiration_date"))
+  }
+
 }
