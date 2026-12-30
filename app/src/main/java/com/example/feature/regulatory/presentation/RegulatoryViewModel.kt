@@ -71,7 +71,33 @@ class RegulatoryViewModel(
   private var refreshJob: Job? = null
 
   fun setContext(context: RegulatoryContext) {
-    _uiState.update { it.copy(context = context, accessDeniedMessage = null) }
+    val previous = _uiState.value.context
+    val securityBoundaryChanged =
+      previous.tenantId != context.tenantId ||
+        previous.actorId != context.actorId ||
+        previous.role != context.role ||
+        previous.permissions != context.permissions
+    if (securityBoundaryChanged) {
+      refreshJob?.cancel()
+      _uiState.update {
+        it.copy(
+          context = context,
+          isLoading = false,
+          metrics = null,
+          sources = emptyList(),
+          changeEvents = emptyList(),
+          analyses = emptyList(),
+          impacts = emptyList(),
+          actions = emptyList(),
+          notifications = emptyList(),
+          auditLogs = emptyList(),
+          accessDeniedMessage = null,
+          feedbackMessage = null,
+        )
+      }
+    } else {
+      _uiState.update { it.copy(context = context, accessDeniedMessage = null) }
+    }
     refreshAll()
   }
 
