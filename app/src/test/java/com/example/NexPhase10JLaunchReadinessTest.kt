@@ -65,6 +65,7 @@ class NexPhase10JLaunchReadinessTest {
         "20261231_phase02d_overtime_idempotency_owner_guard.sql",
         "20261231_phase02d_shift_month_batch.sql",
         "20261231_enable_tenant_app_realtime_publication.sql",
+        "20261231_phase02f_remove_legacy_overtime_select_policy.sql",
       )
 
     val migrationsDir = resolveFile("supabase/migrations")
