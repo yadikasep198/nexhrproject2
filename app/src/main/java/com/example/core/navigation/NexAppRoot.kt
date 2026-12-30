@@ -540,8 +540,7 @@ private fun NexAuthorizedDashboardShell(
   LaunchedEffect(liveRealtimeClient, isLiveSupabase, authorizedSession.activeTenantId) {
     val tenantId = authorizedSession.activeTenantId ?: return@LaunchedEffect
     if (!isLiveSupabase) return@LaunchedEffect
-    val accessToken = authViewModel.currentAccessToken() ?: return@LaunchedEffect
-    liveRealtimeClient.observeTenantChanges(tenantId, accessToken).collect { change ->
+    liveRealtimeClient.observeTenantChanges(tenantId) { authViewModel.currentAccessToken() }.collect { change ->
       when (change.table) {
         "attendance_records", "attendance_events", "attendance_daily_summaries",
         "attendance_corrections", "attendance_exception_records",
