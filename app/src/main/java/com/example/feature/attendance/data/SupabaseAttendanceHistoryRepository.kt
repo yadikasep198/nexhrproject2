@@ -10,6 +10,7 @@ import com.example.feature.attendance.domain.SyncStatus
 import org.json.JSONArray
 import org.json.JSONObject
 import java.util.Calendar
+import kotlinx.coroutines.CancellationException
 
 /**
  * Live self-attendance history. The RPC derives employee identity from auth.uid()
@@ -34,7 +35,15 @@ class SupabaseAttendanceHistoryRepository(
   }
 
   private suspend fun loadHistory(limit: Int, offset: Int): Result<List<AttendanceHistoryItem>> =
-    runCatching {
+    try {
+      Result.success(loadHistoryOrThrow(limit, offset))
+    } catch (cancelled: CancellationException) {
+      throw cancelled
+    } catch (error: Exception) {
+      Result.failure(error)
+    }
+
+  private suspend fun loadHistoryOrThrow(limit: Int, offset: Int): List<AttendanceHistoryItem> {
       val tenantId = tenantIdProvider()?.trim().orEmpty()
       require(tenantId.isNotEmpty()) { "Tenant aktif tidak tersedia. Silakan masuk kembali." }
       val token = accessTokenProvider()?.trim().orEmpty()
@@ -89,7 +98,7 @@ class SupabaseAttendanceHistoryRepository(
           )
         }
       }.sortedByDescending { it.date }
-    }
+  }
 
   private fun parseClock(raw: String): AttendanceClockTime? {
     if (raw.isBlank() || raw == "null") return null
