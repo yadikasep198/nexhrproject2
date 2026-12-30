@@ -59,6 +59,7 @@ ORDERED_MIGRATIONS=(
   "20261230_enterprise_smart_geofencing.sql"
   "20261230_phase02f_overtime_management.sql"
   "20261230_phase03a_leave_management.sql"
+  "20261230_phase03a_leave_management_remediation.sql"
 )
 
 echo "Starting NexHR Stage 1 migration bootstrap for APP_ENVIRONMENT=${APP_ENV}..."
