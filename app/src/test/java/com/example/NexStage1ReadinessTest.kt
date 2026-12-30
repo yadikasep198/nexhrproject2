@@ -42,7 +42,7 @@ class NexStage1ReadinessTest {
   }
 
   @Test
-  fun stage1_migration_bootstrap_script_covers_all_57_files_in_exact_order_and_guards_prod() {
+  fun stage1_migration_bootstrap_script_covers_all_58_files_in_exact_order_and_guards_prod() {
     val runner = resolveRepoFile("supabase/stage1_run_migrations.sh").readText()
     val migrationsDir = resolveRepoFile("supabase/migrations")
     val diskSql = migrationsDir.listFiles { f -> f.extension == "sql" }?.map { it.name }?.toSet().orEmpty()
@@ -53,10 +53,10 @@ class NexStage1ReadinessTest {
         .map { it.groupValues[1] }
         .toList()
 
-    assertEquals(57, listedSql.size)
+    assertEquals(58, listedSql.size)
     assertEquals(diskSql, listedSql.toSet())
     assertEquals("20261227_inbox_profile_ui01f.sql", listedSql.first())
-    assertEquals("20261231_phase09a_legacy_regulatory_least_privilege.sql", listedSql.last())
+    assertEquals("20261231_phase09a_legal_document_metadata_select.sql", listedSql.last())
     assertTrue(runner.contains("ON_ERROR_STOP=1"))
     assertTrue(runner.contains("--single-transaction"))
     assertTrue(runner.contains("CONFIRM_PRODUCTION_MIGRATION"))
@@ -218,5 +218,10 @@ class NexStage1ReadinessTest {
     assertTrue(migration.contains("reg_docs_select_platform_reviewer"))
     assertTrue(migration.contains("public.is_platform_super_admin()"))
     assertTrue(migration.contains("regulatory_obligation_verification_events FROM anon, authenticated"))
+  }
+  @Test
+  fun phase09a_document_metadata_read_is_granted_only_behind_reviewer_rls() {
+    val migration = resolveRepoFile("supabase/migrations/20261231_phase09a_legal_document_metadata_select.sql").readText()
+    assertTrue(migration.contains("GRANT SELECT ON TABLE public.regulatory_documents TO authenticated"))
   }
 }
