@@ -62,6 +62,9 @@ class NexPhase10JLaunchReadinessTest {
         "20261231_restrict_anon_security_definer_functions.sql",
         "20261231_harden_security_definer_search_paths.sql",
         "20261231_phase02_attendance_idempotency_tenant_guard.sql",
+        "20261231_phase02d_overtime_idempotency_owner_guard.sql",
+        "20261231_phase02d_shift_month_batch.sql",
+        "20261231_enable_tenant_app_realtime_publication.sql",
       )
 
     val migrationsDir = resolveFile("supabase/migrations")
