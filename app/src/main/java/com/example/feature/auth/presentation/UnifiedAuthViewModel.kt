@@ -313,23 +313,35 @@ class UnifiedAuthViewModel(
       lastRetryAction = { restoreSessionOnStart(force = true) }
       setAuthState(AuthenticationState.Initializing)
       viewModelScope.launch {
-        val restored = repo.restoreSession()
-        setAuthState(
-          restored,
-          banner =
-            when (restored) {
-              is AuthenticationState.Unauthenticated -> restored.message
-              is AuthenticationState.SessionExpired -> restored.reason
-              is AuthenticationState.NetworkError -> restored.message
-              is AuthenticationState.AuthorizationFailed -> restored.message
-              else -> null
-            },
-          isError = restored is AuthenticationState.SessionExpired ||
-            restored is AuthenticationState.NetworkError ||
-            restored is AuthenticationState.AuthorizationFailed ||
-            restored is AuthenticationState.AccountSuspended ||
-            restored is AuthenticationState.MembershipRevoked,
-        )
+        try {
+          val restored = repo.restoreSession()
+          setAuthState(
+            restored,
+            banner =
+              when (restored) {
+                is AuthenticationState.Unauthenticated -> restored.message
+                is AuthenticationState.SessionExpired -> restored.reason
+                is AuthenticationState.NetworkError -> restored.message
+                is AuthenticationState.AuthorizationFailed -> restored.message
+                else -> null
+              },
+            isError = restored is AuthenticationState.SessionExpired ||
+              restored is AuthenticationState.NetworkError ||
+              restored is AuthenticationState.AuthorizationFailed ||
+              restored is AuthenticationState.AccountSuspended ||
+              restored is AuthenticationState.MembershipRevoked,
+          )
+        } catch (cancelled: kotlinx.coroutines.CancellationException) {
+          throw cancelled
+        } catch (_: Exception) {
+          setAuthState(
+            AuthenticationState.NetworkError(
+              "Sesi belum dapat dipulihkan karena terjadi gangguan internal. Periksa koneksi lalu coba kembali."
+            ),
+            banner = "Sesi belum dapat dipulihkan. Coba lagi.",
+            isError = true,
+          )
+        }
       }
       return
     }
@@ -370,27 +382,39 @@ class UnifiedAuthViewModel(
     if (useRemoteRepo && repo != null) {
       setAuthState(AuthenticationState.Authenticating("Memverifikasi ke Supabase Auth..."))
       viewModelScope.launch {
-        val next = repo.signIn(email, password, rememberSession = remember)
-        val banner =
-          when (next) {
-            is AuthenticationState.Authenticated ->
-              "Login terautentikasi sebagai ${next.session.fullName} (${next.session.activeMembership?.role?.displayName})."
-            is AuthenticationState.EmailVerificationRequired -> next.message
-            is AuthenticationState.AccountSuspended -> next.reason
-            is AuthenticationState.MembershipRevoked -> next.reason
-            is AuthenticationState.InvitationRequired -> next.message
-            is AuthenticationState.SessionExpired -> next.reason
-            is AuthenticationState.NetworkError -> next.message
-            is AuthenticationState.AuthorizationFailed -> next.message
-            else -> null
+        try {
+          val next = repo.signIn(email, password, rememberSession = remember)
+          val banner =
+            when (next) {
+              is AuthenticationState.Authenticated ->
+                "Login terautentikasi sebagai ${next.session.fullName} (${next.session.activeMembership?.role?.displayName})."
+              is AuthenticationState.EmailVerificationRequired -> next.message
+              is AuthenticationState.AccountSuspended -> next.reason
+              is AuthenticationState.MembershipRevoked -> next.reason
+              is AuthenticationState.InvitationRequired -> next.message
+              is AuthenticationState.SessionExpired -> next.reason
+              is AuthenticationState.NetworkError -> next.message
+              is AuthenticationState.AuthorizationFailed -> next.message
+              else -> null
+            }
+          setAuthState(
+            next,
+            banner = banner,
+            isError = next !is AuthenticationState.Authenticated && next !is AuthenticationState.TenantSelectionRequired,
+          )
+          if (next is AuthenticationState.Authenticated) {
+            _uiState.update { it.copy(pendingWorkspaceReady = true) }
           }
-        setAuthState(
-          next,
-          banner = banner,
-          isError = next !is AuthenticationState.Authenticated && next !is AuthenticationState.TenantSelectionRequired,
-        )
-        if (next is AuthenticationState.Authenticated) {
-          _uiState.update { it.copy(pendingWorkspaceReady = true) }
+        } catch (cancelled: kotlinx.coroutines.CancellationException) {
+          throw cancelled
+        } catch (_: Exception) {
+          setAuthState(
+            AuthenticationState.NetworkError(
+              "Login belum dapat diselesaikan karena terjadi gangguan internal. Silakan coba kembali."
+            ),
+            banner = "Login belum dapat diselesaikan. Silakan coba kembali.",
+            isError = true,
+          )
         }
       }
       return Result.failure(IllegalStateException("Menghubungi server Supabase Auth secara asinkron."))
