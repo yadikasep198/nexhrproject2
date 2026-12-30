@@ -75,10 +75,6 @@ class SupabaseRegulatoryRepository(
   private inline fun <reified T : Enum<T>> enumOr(value: String, fallback: T): T =
     enumValues<T>().firstOrNull { it.name.equals(value, ignoreCase = true) } ?: fallback
 
-  private fun parseSources(context: RegulatoryContext, category: RegulatoryCategory?): List<RegulatorySourceRecord> {
-    // This method is intentionally synchronous over already-fetched JSON only.
-    return emptyList()
-  }
 
   override suspend fun loadSources(context: RegulatoryContext, category: RegulatoryCategory?): Result<List<RegulatorySourceRecord>> =
     guarded {
