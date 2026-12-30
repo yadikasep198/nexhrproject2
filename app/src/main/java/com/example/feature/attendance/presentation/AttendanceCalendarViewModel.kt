@@ -37,6 +37,7 @@ class AttendanceCalendarViewModel(
   private val shiftRepository: ShiftRepository = PreviewShiftRepository(),
   private val historyRepository: AttendanceHistoryRepository = PreviewAttendanceHistoryRepository(),
   private val today: AttendanceDate = AttendancePreviewSeed.DEFAULT_TODAY,
+  private val isPreviewData: Boolean = true,
 ) : ViewModel() {
 
   private val _uiState =
@@ -78,40 +79,44 @@ class AttendanceCalendarViewModel(
   private fun loadMonth(year: Int, month: Int) {
     viewModelScope.launch {
       _uiState.update { it.copy(year = year, month = month, isLoading = true, errorMessage = null) }
-      val shiftResult = shiftRepository.getShiftAssignmentsForMonth(year, month)
-      val historyResult = historyRepository.getHistoryForMonth(year, month)
-
-      shiftResult
-        .onSuccess { assignments ->
-          val history = historyResult.getOrDefault(emptyList())
-          val grid =
-            AttendanceTimeCalculator.buildCalendarMonthGrid(
-              year = year,
-              month = month,
-              today = today,
-              assignments = assignments,
-              history = history,
-            )
-          val defaultSelected =
-            grid.firstOrNull { it.isToday }
-              ?: grid.firstOrNull { it.inCurrentMonth && it.date.day == 1 }
-          _uiState.update {
-            it.copy(
-              days = grid,
-              selectedDay = defaultSelected,
-              isLoading = false,
-              errorMessage = null,
-            )
-          }
+      val assignments = shiftRepository.getShiftAssignmentsForMonth(year, month).getOrElse { error ->
+        _uiState.update {
+          it.copy(
+            isLoading = false,
+            errorMessage = error.localizedMessage ?: "Gagal memuat jadwal shift dari server.",
+          )
         }
-        .onFailure { error ->
-          _uiState.update {
-            it.copy(
-              isLoading = false,
-              errorMessage = error.localizedMessage ?: "Gagal memuat kalender & shift.",
-            )
-          }
+        return@launch
+      }
+      val history = historyRepository.getHistoryForMonth(year, month).getOrElse { error ->
+        _uiState.update {
+          it.copy(
+            isLoading = false,
+            errorMessage = error.localizedMessage ?: "Gagal memuat riwayat absensi dari server.",
+          )
         }
+        return@launch
+      }
+      val grid =
+        AttendanceTimeCalculator.buildCalendarMonthGrid(
+          year = year,
+          month = month,
+          today = today,
+          assignments = assignments,
+          history = history,
+        )
+      val defaultSelected =
+        grid.firstOrNull { it.isToday }
+          ?: grid.firstOrNull { it.inCurrentMonth && it.date.day == 1 }
+      _uiState.update {
+        it.copy(
+          days = grid,
+          selectedDay = defaultSelected,
+          isLoading = false,
+          errorMessage = null,
+          isPreviewData = isPreviewData,
+        )
+      }
     }
   }
 }
