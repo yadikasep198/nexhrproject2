@@ -4,7 +4,6 @@ import androidx.compose.runtime.Immutable
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.core.database.InMemoryOfflineSyncQueue
-import com.example.feature.attendance.data.AttendancePreviewSeed
 import com.example.feature.attendance.data.PreviewAttendanceHistoryRepository
 import com.example.feature.attendance.domain.AttendanceHistoryItem
 import com.example.feature.attendance.domain.AttendanceHistoryRepository
@@ -15,6 +14,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import java.util.Calendar
 
 @Immutable
 sealed interface AttendanceHistoryUiState {
@@ -48,10 +48,11 @@ class AttendanceViewModel(
     viewModelScope.launch {
       _historyState.value = AttendanceHistoryUiState.Loading
       val recentResult = historyRepository.getRecentHistory(limit = 7)
+      val now = Calendar.getInstance()
       val monthResult =
         historyRepository.getHistoryForMonth(
-          year = AttendancePreviewSeed.DEFAULT_TODAY.year,
-          month = AttendancePreviewSeed.DEFAULT_TODAY.month,
+          year = now.get(Calendar.YEAR),
+          month = now.get(Calendar.MONTH) + 1,
         )
       val pending = syncQueue.getPendingOperations()
       recentResult
