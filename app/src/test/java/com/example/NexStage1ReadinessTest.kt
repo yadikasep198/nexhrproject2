@@ -230,7 +230,7 @@ class NexStage1ReadinessTest {
     val viewModel = resolveRepoFile("src/main/java/com/example/feature/regulatory/presentation/RegulatoryViewModel.kt").readText()
     val shell = resolveRepoFile("src/main/java/com/example/feature/hr/presentation/HrAppShell.kt").readText()
     assertTrue(repository.contains("Authorization", ignoreCase = true))
-    assertTrue(repository.contains("Bearer $token"))
+    assertTrue(repository.contains("Bearer \\$token"))
     assertTrue(repository.contains("apikey"))
     assertTrue(repository.contains("tenant_id"))
     assertTrue(repository.contains("UnsupportedOperationException"))
