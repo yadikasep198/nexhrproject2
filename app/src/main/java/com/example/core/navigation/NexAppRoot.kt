@@ -35,6 +35,7 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.example.core.auth.AuthErrorCategory
+import com.example.core.realtime.SupabaseRealtimeClient
 import com.example.core.auth.AuthenticationState
 import com.example.core.auth.NexAuthRouteGuard
 import com.example.core.auth.NexDashboardTarget
@@ -535,6 +536,25 @@ private fun NexAuthorizedDashboardShell(
         isPreviewData = false,
       )
     }
+  val liveRealtimeClient = remember { SupabaseRealtimeClient() }
+  LaunchedEffect(liveRealtimeClient, isLiveSupabase, authorizedSession.activeTenantId) {
+    val tenantId = authorizedSession.activeTenantId ?: return@LaunchedEffect
+    if (!isLiveSupabase) return@LaunchedEffect
+    val accessToken = authViewModel.currentAccessToken() ?: return@LaunchedEffect
+    liveRealtimeClient.observeTenantChanges(tenantId, accessToken).collect { change ->
+      when (change.table) {
+        "attendance_records", "attendance_events", "attendance_daily_summaries",
+        "attendance_corrections", "attendance_exception_records",
+        "attendance_clarification_requests" -> attendanceViewModel.refresh()
+        "shifts", "shift_assignments", "schedule_assignments",
+        "schedule_assignment_history", "schedule_exceptions", "work_schedules",
+        "holiday_calendars" -> calendarViewModel.refresh()
+      }
+    }
+  }
+  DisposableEffect(liveRealtimeClient) {
+    onDispose { liveRealtimeClient.close() }
+  }
   val overtimeViewModel =
     remember(sharedSyncQueue) {
       OvertimeViewModel(
