@@ -355,6 +355,9 @@ class UnifiedAuthViewModel(
     }
   }
 
+  /** Feature repositories request tokens through Auth; tokens are never copied into Compose state. */
+  suspend fun currentAccessToken(): String? = authRepository?.currentAccessToken()
+
   fun validateActiveSessionStillValid(): Boolean {
     val current = _authState.value as? AuthenticationState.Authenticated ?: return false
     val now = clockMs()
