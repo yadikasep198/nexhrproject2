@@ -42,7 +42,7 @@ class NexStage1ReadinessTest {
   }
 
   @Test
-  fun stage1_migration_bootstrap_script_covers_all_58_files_in_exact_order_and_guards_prod() {
+  fun stage1_migration_bootstrap_script_covers_all_59_files_in_exact_order_and_guards_prod() {
     val runner = resolveRepoFile("supabase/stage1_run_migrations.sh").readText()
     val migrationsDir = resolveRepoFile("supabase/migrations")
     val diskSql = migrationsDir.listFiles { f -> f.extension == "sql" }?.map { it.name }?.toSet().orEmpty()
@@ -53,10 +53,10 @@ class NexStage1ReadinessTest {
         .map { it.groupValues[1] }
         .toList()
 
-    assertEquals(58, listedSql.size)
+    assertEquals(59, listedSql.size)
     assertEquals(diskSql, listedSql.toSet())
     assertEquals("20261227_inbox_profile_ui01f.sql", listedSql.first())
-    assertEquals("20261231_phase09a_legal_document_metadata_select.sql", listedSql.last())
+    assertEquals("20261231_phase09a_regulatory_realtime_publication.sql", listedSql.last())
     assertTrue(runner.contains("ON_ERROR_STOP=1"))
     assertTrue(runner.contains("--single-transaction"))
     assertTrue(runner.contains("CONFIRM_PRODUCTION_MIGRATION"))
@@ -258,6 +258,16 @@ class NexStage1ReadinessTest {
       assertTrue(start >= 0, "Missing implementation: $method")
       val end = repository.indexOf("\n  override suspend fun", start + 1).let { if (it < 0) repository.length else it }
       assertTrue(repository.substring(start, end).contains("blocked("), "$method must fail closed until server RPC exists")
+    }
+  }
+
+  @Test
+  fun phase09a_regulatory_realtime_publication_requires_rls_on_every_published_table() {
+    val migration = resolveRepoFile("supabase/migrations/20261231_phase09a_regulatory_realtime_publication.sql").readText()
+    assertTrue(migration.contains("IF NOT coalesce(v_rls, false)"))
+    assertTrue(migration.contains("ALTER PUBLICATION supabase_realtime ADD TABLE"))
+    listOf("regulatory_sources", "regulatory_versions", "regulatory_impact_assessments", "regulatory_action_items", "regulatory_review_comments").forEach {
+      assertTrue(migration.contains("'$it'"))
     }
   }
 
