@@ -109,8 +109,16 @@ for (const employee of employees) {
     headers: { apikey: anon, Authorization: `Bearer ${login.access_token}`, "Content-Type": "application/json" },
     body: JSON.stringify({ action: "resolve_context", clientSurface: "ANDROID", requestedTenantId: TENANT_ID }),
   });
-  if (!ctx.ok) throw new Error(`Auth gateway context verification failed for ${employee.employee_code} (HTTP ${ctx.status}).`);
-  credentials.push({ employee_code: employee.employee_code, full_name: employee.full_name, email, password: pass, role: ROLE_CODE, user_id: userId, login_verified: true, tenant_id: TENANT_ID });
+  let contextPayload;
+  try {
+    contextPayload = await ctx.json();
+  } catch {
+    throw new Error(`Auth gateway returned invalid JSON for ${employee.employee_code} (HTTP ${ctx.status}).`);
+  }
+  if (!ctx.ok || contextPayload?.status !== "OK" || contextPayload?.context == null) {
+    throw new Error(`Auth gateway context verification failed for ${employee.employee_code} (HTTP ${ctx.status}, status ${contextPayload?.status || "missing"}).`);
+  }
+  credentials.push({ employee_code: employee.employee_code, full_name: employee.full_name, email, password: pass, role: ROLE_CODE, user_id: userId, login_verified: true, context_verified: true, tenant_id: TENANT_ID });
 }
 
 await writeFile("nexhr-dev-employee-credentials.json", JSON.stringify({
