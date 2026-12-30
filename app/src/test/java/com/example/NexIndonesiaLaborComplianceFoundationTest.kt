@@ -62,4 +62,13 @@ class NexIndonesiaLaborComplianceFoundationTest {
     assertTrue(migration.contains("NEW.assessed_by_user_id := auth.uid()"))
     assertTrue(migration.contains("NEW.updated_by_user_id := auth.uid()"))
   }
+  @Test
+  fun legal_verification_rpc_is_web_super_admin_only_and_requires_independent_actor() {
+    val migration = source("supabase/migrations/20261231_phase09a_legal_verification_rpc.sql")
+    assertTrue(migration.contains("WEB_SUPER_ADMIN"))
+    assertTrue(migration.contains("is_platform_super_admin()"))
+    assertTrue(migration.contains("The obligation creator cannot verify their own legal obligation"))
+    assertTrue(migration.contains("GRANT EXECUTE ON FUNCTION public.rpc_verify_regulatory_obligation(uuid,text) TO authenticated"))
+    assertFalse(migration.contains("GRANT EXECUTE ON FUNCTION public.rpc_verify_regulatory_obligation(uuid,text) TO anon"))
+  }
 }
