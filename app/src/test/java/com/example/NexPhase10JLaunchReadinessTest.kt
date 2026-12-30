@@ -58,11 +58,15 @@ class NexPhase10JLaunchReadinessTest {
         "20261230_phase02f_overtime_management.sql",
         "20261230_phase03a_leave_management.sql",
         "20261230_phase03a_leave_management_remediation.sql",
+        "20261231_security_invoker_workforce_summary.sql",
+        "20261231_restrict_anon_security_definer_functions.sql",
+        "20261231_harden_security_definer_search_paths.sql",
+        "20261231_phase02_attendance_idempotency_tenant_guard.sql",
       )
 
     val migrationsDir = resolveFile("supabase/migrations")
     val diskFiles = migrationsDir.listFiles { f -> f.extension == "sql" }?.map { it.name }?.toSet().orEmpty()
-    assertEquals("All 22 SQL migrations must be accounted for in topological order", diskFiles, orderedFiles.toSet())
+    assertEquals("All SQL migrations must be accounted for in topological order", diskFiles, orderedFiles.toSet())
 
     val createTableRx = Regex("""CREATE\s+TABLE\s+(?:IF\s+NOT\s+EXISTS\s+)?(?:public\.)?(\w+)""", RegexOption.IGNORE_CASE)
     val createFnRx = Regex("""CREATE\s+(?:OR\s+REPLACE\s+)?FUNCTION\s+(?:public\.)?(\w+)\s*\(""", RegexOption.IGNORE_CASE)
