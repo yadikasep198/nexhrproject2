@@ -39,7 +39,7 @@ class NexPhase01BComposeTest {
     composeTestRule.waitForIdle()
     composeTestRule.onNodeWithTag("iam_auth_state_card").assertIsDisplayed()
     composeTestRule.onNodeWithText("Belum Masuk").assertIsDisplayed()
-    composeTestRule.onNodeWithText("BLOCKED — Proyek Supabase Live Belum Dikonfigurasi").assertIsDisplayed()
+    composeTestRule.onNodeWithText("Siap Live").assertIsDisplayed()
 
     // Navigate to Daftar & Undangan -> verify owner activation card is present and validates input
     composeTestRule.onNodeWithTag("tab_daftar").performClick()
