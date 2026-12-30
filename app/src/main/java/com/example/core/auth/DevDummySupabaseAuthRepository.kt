@@ -338,6 +338,16 @@ class DevDummySupabaseAuthRepository(
     resolveSessionState(account, tokens, account.defaultTenantId, now)
   }
 
+  override suspend fun currentAccessToken(): String? = mutex.withLock {
+    val tokens = sessionStore.loadTokens() ?: return@withLock null
+    val account = DevDummyAuthCatalog.accounts.firstOrNull { it.authUserId == tokens.userId }
+      ?: return@withLock null
+    val valid = if (tokens.isExpiredAt(clockMs())) {
+      issueDummyTokens(account, clockMs()).also(sessionStore::saveTokens)
+    } else tokens
+    valid.accessToken.takeIf { it.isNotBlank() }
+  }
+
   override suspend fun refreshSession(): AuthenticationState = mutex.withLock {
     val tokens = sessionStore.loadTokens()
       ?: return@withLock AuthenticationState.SessionExpired("Tidak ada sesi dummy tersimpan untuk diperbarui.")
