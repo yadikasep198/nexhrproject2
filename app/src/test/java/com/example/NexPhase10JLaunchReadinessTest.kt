@@ -74,6 +74,13 @@ class NexPhase10JLaunchReadinessTest {
         "20261231_phase09a_tenant_scope_and_effective_dates.sql",
         "20261231_phase09a_immutable_legal_obligations.sql",
         "20261231_phase09a_legal_verification_rpc.sql",
+        "20261231_phase09a_regulatory_table_least_privilege.sql",
+        "20261231_phase09a_tenant_bound_security_helpers.sql",
+        "20261231_phase09a_active_membership_permission_helpers.sql",
+        "20261231_phase09a_trusted_web_legal_reviewer.sql",
+        "20261231_phase09a_private_legal_document_storage.sql",
+        "20261231_phase09a_legacy_regulatory_least_privilege.sql",
+        "20261231_phase09a_legal_document_metadata_select.sql",
       )
 
     val migrationsDir = resolveFile("supabase/migrations")
