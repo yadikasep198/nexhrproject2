@@ -42,7 +42,7 @@ class NexStage1ReadinessTest {
   }
 
   @Test
-  fun stage1_migration_bootstrap_script_covers_all_55_files_in_exact_order_and_guards_prod() {
+  fun stage1_migration_bootstrap_script_covers_all_56_files_in_exact_order_and_guards_prod() {
     val runner = resolveRepoFile("supabase/stage1_run_migrations.sh").readText()
     val migrationsDir = resolveRepoFile("supabase/migrations")
     val diskSql = migrationsDir.listFiles { f -> f.extension == "sql" }?.map { it.name }?.toSet().orEmpty()
@@ -53,10 +53,10 @@ class NexStage1ReadinessTest {
         .map { it.groupValues[1] }
         .toList()
 
-    assertEquals(55, listedSql.size)
+    assertEquals(56, listedSql.size)
     assertEquals(diskSql, listedSql.toSet())
     assertEquals("20261227_inbox_profile_ui01f.sql", listedSql.first())
-    assertEquals("20261231_phase09a_trusted_web_legal_reviewer.sql", listedSql.last())
+    assertEquals("20261231_phase09a_private_legal_document_storage.sql", listedSql.last())
     assertTrue(runner.contains("ON_ERROR_STOP=1"))
     assertTrue(runner.contains("--single-transaction"))
     assertTrue(runner.contains("CONFIRM_PRODUCTION_MIGRATION"))
@@ -194,6 +194,19 @@ class NexStage1ReadinessTest {
     assertTrue(migration.contains("p.mfa_enrolled = true"))
     assertTrue(migration.contains("p.allowed_surfaces @> ARRAY['WEB_SUPER_ADMIN']::text[]"))
     assertFalse(migration.contains("auth.jwt() ->> 'client_surface'"))
+  }
+
+  @Test
+  fun phase09a_legal_document_storage_is_private_and_reviewer_only() {
+    val migration = resolveRepoFile("supabase/migrations/20261231_phase09a_private_legal_document_storage.sql").readText()
+    assertTrue(migration.contains("'regulatory-docs-private'"))
+    assertTrue(migration.contains("public = false"))
+    assertTrue(migration.contains("26214400"))
+    assertTrue(migration.contains("ARRAY['application/pdf']::text[]"))
+    listOf("SELECT", "INSERT", "UPDATE", "DELETE").forEach { operation ->
+      assertTrue(migration.contains("FOR $operation"))
+    }
+    assertTrue(migration.contains("public.is_platform_super_admin()"))
   }
 
 }
