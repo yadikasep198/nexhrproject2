@@ -156,4 +156,18 @@ class NexStage1ReadinessTest {
     assertFalse(incomplete.passed)
     assertEquals(2, incomplete.missingControls.size)
   }
+  @Test
+  fun phase09a_scope_and_entitlement_helpers_are_tenant_bound_and_fail_closed() {
+    val migration = resolveRepoFile("supabase/migrations/20261231_phase09a_tenant_bound_security_helpers.sql").readText()
+    listOf("has_department_scope", "has_hr_scope", "has_module_entitlement").forEach { helper ->
+      assertTrue(migration.contains("FUNCTION public.$helper"))
+    }
+    assertTrue(migration.contains("auth.jwt() ->> 'tenant_id'"))
+    assertTrue(migration.contains("m.lifecycle_state = 'ACTIVE'"))
+    assertTrue(migration.contains("m.status = 'ACTIVE'"))
+    assertTrue(migration.contains("m.expires_at IS NULL OR m.expires_at > now()"))
+    assertTrue(migration.contains("t.status NOT IN ('SUSPENDED','CLOSED','ARCHIVED')"))
+    assertTrue(migration.contains("SET search_path TO 'pg_catalog', 'public', 'auth', 'extensions', 'pg_temp'"))
+  }
+
 }
