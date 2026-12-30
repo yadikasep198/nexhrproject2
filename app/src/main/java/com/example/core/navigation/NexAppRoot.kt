@@ -55,6 +55,7 @@ import com.example.feature.attendance.data.PreviewOvertimeRepository
 import com.example.feature.attendance.data.PreviewShiftRepository
 import com.example.feature.attendance.data.SupabaseAttendanceHistoryRepository
 import com.example.feature.attendance.data.SupabaseShiftCalendarRepository
+import com.example.feature.attendance.data.SupabaseOvertimeRepository
 import com.example.feature.attendance.exception.AttendanceExceptionHubHost
 import com.example.feature.attendance.geofence.EmployeeGeofenceVerificationHost
 import com.example.feature.attendance.presentation.AbsensiScreen
@@ -554,11 +555,18 @@ private fun NexAuthorizedDashboardShell(
   DisposableEffect(liveRealtimeClient) {
     onDispose { liveRealtimeClient.close() }
   }
+  val liveOvertimeRepository =
+    remember(authViewModel, authorizedSession.activeTenantId) {
+      SupabaseOvertimeRepository(
+        tenantIdProvider = { authorizedSession.activeTenantId },
+        accessTokenProvider = { authViewModel.currentAccessToken() },
+      )
+    }
   val overtimeViewModel =
-    remember(sharedSyncQueue) {
+    remember(liveOvertimeRepository, liveShiftCalendarRepository) {
       OvertimeViewModel(
-        overtimeRepository = PreviewOvertimeRepository(sharedSyncQueue),
-        shiftRepository = PreviewShiftRepository(),
+        overtimeRepository = liveOvertimeRepository,
+        shiftRepository = liveShiftCalendarRepository,
       )
     }
   val correctionViewModel =
