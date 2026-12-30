@@ -29,6 +29,9 @@ jobs:
         with:
           node-version: '22'
 
+      - name: Validate provisioner syntax
+        run: node --check app/supabase/seeds/provision_dev_20_employee_accounts.mjs
+
       - name: Provision and verify 20 synthetic employee accounts
         env:
           APP_ENVIRONMENT: DEVELOPMENT
