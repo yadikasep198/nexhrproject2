@@ -30,8 +30,44 @@ class SupabaseOvertimeRepository(
   private val versions = ConcurrentHashMap<String, Int>()
 
   override suspend fun getPolicy(): Result<OvertimePolicy> = safely {
-    // Client validation is advisory only. The server RPC remains authoritative.
-    OvertimePolicy()
+    val tenantId = requireTenant()
+    val today = java.text.SimpleDateFormat("yyyy-MM-dd", Locale.US).format(Date())
+    val response = dataSource.callAction(
+      bearerJwt = requireToken(),
+      action = "get_overtime_policy",
+      tenantId = tenantId,
+      extra = JSONObject().put("work_date", today).put("work_system", "FIVE_DAY"),
+    )
+    if (!response.optBoolean("configured", false)) {
+      throw IllegalStateException(
+        response.optString(
+          "message",
+          "Kebijakan lembur tenant belum dikonfigurasi dan diverifikasi HR.",
+        ),
+      )
+    }
+    val rule = response.optJSONObject("rule")
+      ?: throw IllegalStateException("Data aturan lembur server tidak lengkap.")
+    val statutoryDaily = rule.optInt("statutory_daily_max_minutes", 0)
+    val companyDaily = rule.optInt("company_daily_max_minutes", 0)
+    if (statutoryDaily <= 0) throw IllegalStateException("Batas harian pada kebijakan lembur tidak valid.")
+    val dailyLimit = if (companyDaily > 0) minOf(statutoryDaily, companyDaily) else statutoryDaily
+    val companyMonthly = rule.optInt("company_monthly_max_minutes", 0)
+    val budget = response.optJSONObject("budget")
+    val budgetLimit = if (budget != null && budget.optBoolean("block_on_budget_exceeded", false)) {
+      (budget.optDouble("max_hours_quota", 0.0) * 60.0).toInt().takeIf { it > 0 }
+    } else null
+    val monthlyLimit = listOfNotNull(companyMonthly.takeIf { it > 0 }, budgetLimit).minOrNull() ?: 0
+    val legalBasis = rule.optString("legal_basis").ifBlank { "Dasar hukum belum dicantumkan." }
+    val ruleName = rule.optString("rule_name").ifBlank { "Kebijakan lembur tenant" }
+    OvertimePolicy(
+      minMinutesPerRequest = 30,
+      maxMinutesPerDay = dailyLimit,
+      maxMinutesPerMonth = monthlyLimit,
+      allowHolidayOvertime = false,
+      requireWorkDone = true,
+      policyNotice = "$ruleName • $legalBasis",
+    )
   }
 
   override suspend fun getRequests(): Result<List<OvertimeRequest>> = safely {
