@@ -29,9 +29,30 @@ class SupabaseShiftCalendarRepository(
     month: Int,
   ): Result<List<ShiftAssignment>> = safely {
     require(year >= 2000 && month in 1..12) { "Periode kalender tidak valid." }
-    val count = AttendanceTimeCalculator.daysInMonth(year, month)
+    val tenantId = tenantIdProvider()?.trim().orEmpty()
+    require(tenantId.isNotEmpty()) { "Tenant aktif tidak tersedia. Silakan masuk kembali." }
+    val token = accessTokenProvider()?.trim().orEmpty()
+    require(token.isNotEmpty()) { "Sesi autentikasi tidak tersedia. Silakan masuk kembali." }
+
+    val response = dataSource.callAction(
+      bearerJwt = token,
+      action = "resolve_assigned_shifts_for_month",
+      tenantId = tenantId,
+      extra = JSONObject().put("year", year).put("month", month),
+    )
+    val rows = response.optJSONArray("assignments")
+      ?: throw IllegalStateException("Respons kalender dari server tidak memiliki assignments.")
+    val expectedCount = AttendanceTimeCalculator.daysInMonth(year, month)
+    if (rows.length() != expectedCount) {
+      throw IllegalStateException("Data kalender dari server tidak lengkap.")
+    }
     buildList {
-      for (day in 1..count) add(resolve(AttendanceDate(year, month, day)))
+      for (index in 0 until rows.length()) {
+        val row = rows.optJSONObject(index)
+          ?: throw IllegalStateException("Data jadwal kalender tidak valid.")
+        val date = AttendanceDate(year, month, index + 1)
+        add(mapAssignment(row, date, tenantId))
+      }
     }
   }
 
@@ -51,17 +72,23 @@ class SupabaseShiftCalendarRepository(
       // Do not send employee_id; RPC derives it from auth.uid() membership.
       extra = JSONObject().put("work_date", date.toIsoString()),
     )
+    return mapAssignment(response, date, tenantId)
+  }
+
+  private fun mapAssignment(
+    response: JSONObject,
+    date: AttendanceDate,
+    tenantId: String,
+  ): ShiftAssignment {
     val responseDate = response.optString("work_date")
-    if (responseDate.isNotBlank() && responseDate != date.toIsoString()) {
+    if (responseDate != date.toIsoString()) {
       throw SecurityException("Tanggal jadwal dari server tidak sesuai dengan permintaan.")
     }
-
     val exceptionType = response.optString("exception_type").uppercase()
     val shiftJson = response.optJSONObject("shift")
     val shift = if (response.optBoolean("assigned", false)) {
       shiftJson ?: throw IllegalStateException("Server menyatakan shift tersedia tetapi detail shift kosong.")
     } else null
-
     return ShiftAssignment(
       id = "supabase-${date.toIsoString()}",
       tenantId = tenantId,
