@@ -228,6 +228,7 @@ class NexStage1ReadinessTest {
   fun phase09a_android_regulatory_uses_live_jwt_backed_repository_without_preview_fallback() {
     val repository = resolveRepoFile("src/main/java/com/example/feature/regulatory/core/data/SupabaseRegulatoryRepository.kt").readText()
     val viewModel = resolveRepoFile("src/main/java/com/example/feature/regulatory/presentation/RegulatoryViewModel.kt").readText()
+    val host = resolveRepoFile("src/main/java/com/example/feature/regulatory/presentation/RegulatoryLiveHost.kt").readText()
     val shell = resolveRepoFile("src/main/java/com/example/feature/hr/presentation/HrAppShell.kt").readText()
     assertTrue(repository.contains("Authorization", ignoreCase = true))
     assertTrue(repository.contains("Bearer \$token"))
@@ -237,9 +238,10 @@ class NexStage1ReadinessTest {
     assertFalse(repository.contains("service_role"))
     assertFalse(viewModel.contains("PreviewRegulatoryRepository"))
     assertFalse(viewModel.contains("tenant-nex-demo"))
-    assertTrue(shell.contains("membership.tenantId"))
-    assertTrue(shell.contains("membership.linkedEmployeeId ?: session.authUserId"))
-    assertTrue(shell.contains("SupabaseRegulatoryRepository"))
+    assertTrue(host.contains("membership.tenantId"))
+    assertTrue(host.contains("membership.linkedEmployeeId ?: session.authUserId"))
+    assertTrue(host.contains("SupabaseRegulatoryRepository"))
+    assertTrue(shell.contains("RegulatoryLiveHost"))
   }
 
   @Test
