@@ -224,4 +224,41 @@ class NexStage1ReadinessTest {
     val migration = resolveRepoFile("supabase/migrations/20261231_phase09a_legal_document_metadata_select.sql").readText()
     assertTrue(migration.contains("GRANT SELECT ON TABLE public.regulatory_documents TO authenticated"))
   }
+  @Test
+  fun phase09a_android_regulatory_uses_live_jwt_backed_repository_without_preview_fallback() {
+    val repository = resolveRepoFile("src/main/java/com/example/feature/regulatory/core/data/SupabaseRegulatoryRepository.kt").readText()
+    val viewModel = resolveRepoFile("src/main/java/com/example/feature/regulatory/presentation/RegulatoryViewModel.kt").readText()
+    val shell = resolveRepoFile("src/main/java/com/example/feature/hr/presentation/HrAppShell.kt").readText()
+    assertTrue(repository.contains("Authorization", ignoreCase = true))
+    assertTrue(repository.contains("Bearer $token"))
+    assertTrue(repository.contains("apikey"))
+    assertTrue(repository.contains("tenant_id"))
+    assertTrue(repository.contains("UnsupportedOperationException"))
+    assertFalse(repository.contains("service_role"))
+    assertFalse(viewModel.contains("PreviewRegulatoryRepository"))
+    assertFalse(viewModel.contains("tenant-nex-demo"))
+    assertTrue(shell.contains("membership.tenantId"))
+    assertTrue(shell.contains("membership.linkedEmployeeId ?: session.authUserId"))
+    assertTrue(shell.contains("SupabaseRegulatoryRepository"))
+  }
+
+  @Test
+  fun phase09a_android_regulatory_mutations_fail_closed_without_server_rpc() {
+    val repository = resolveRepoFile("src/main/java/com/example/feature/regulatory/core/data/SupabaseRegulatoryRepository.kt").readText()
+    listOf(
+      "registerManualSource",
+      "verifySource",
+      "recordManualChangeEvent",
+      "updateImpactStatus",
+      "addActionComment",
+      "toggleActionChecklist",
+      "approveAction",
+    ).forEach { method ->
+      val start = repository.indexOf("override suspend fun $method")
+      assertTrue(start >= 0, "Missing implementation: $method")
+      val end = repository.indexOf("\n  override suspend fun", start + 1).let { if (it < 0) repository.length else it }
+      assertTrue(repository.substring(start, end).contains("blocked("), "$method must fail closed until server RPC exists")
+    }
+  }
+
 }
