@@ -313,23 +313,35 @@ class UnifiedAuthViewModel(
       lastRetryAction = { restoreSessionOnStart(force = true) }
       setAuthState(AuthenticationState.Initializing)
       viewModelScope.launch {
-        val restored = repo.restoreSession()
-        setAuthState(
-          restored,
-          banner =
-            when (restored) {
-              is AuthenticationState.Unauthenticated -> restored.message
-              is AuthenticationState.SessionExpired -> restored.reason
-              is AuthenticationState.NetworkError -> restored.message
-              is AuthenticationState.AuthorizationFailed -> restored.message
-              else -> null
-            },
-          isError = restored is AuthenticationState.SessionExpired ||
-            restored is AuthenticationState.NetworkError ||
-            restored is AuthenticationState.AuthorizationFailed ||
-            restored is AuthenticationState.AccountSuspended ||
-            restored is AuthenticationState.MembershipRevoked,
-        )
+        try {
+          val restored = repo.restoreSession()
+          setAuthState(
+            restored,
+            banner =
+              when (restored) {
+                is AuthenticationState.Unauthenticated -> restored.message
+                is AuthenticationState.SessionExpired -> restored.reason
+                is AuthenticationState.NetworkError -> restored.message
+                is AuthenticationState.AuthorizationFailed -> restored.message
+                else -> null
+              },
+            isError = restored is AuthenticationState.SessionExpired ||
+              restored is AuthenticationState.NetworkError ||
+              restored is AuthenticationState.AuthorizationFailed ||
+              restored is AuthenticationState.AccountSuspended ||
+              restored is AuthenticationState.MembershipRevoked,
+          )
+        } catch (cancelled: kotlinx.coroutines.CancellationException) {
+          throw cancelled
+        } catch (_: Exception) {
+          setAuthState(
+            AuthenticationState.NetworkError(
+              "Sesi belum dapat dipulihkan karena terjadi gangguan internal. Periksa koneksi lalu coba kembali."
+            ),
+            banner = "Sesi belum dapat dipulihkan. Coba lagi.",
+            isError = true,
+          )
+        }
       }
       return
     }
