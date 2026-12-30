@@ -623,6 +623,21 @@ Deno.serve(async (req: Request) => {
         if (error) return jsonResponse({ error: error.message }, 400, origin);
         return jsonResponse(data, 200, origin);
       }
+      case "resolve_assigned_shifts_for_month": {
+        const year = Number(payload.year);
+        const month = Number(payload.month);
+        if (!Number.isInteger(year) || year < 2000 || year > 2100 ||
+            !Number.isInteger(month) || month < 1 || month > 12) {
+          return jsonResponse({ error: "year/month is invalid" }, 400, origin);
+        }
+        const { data, error } = await supabase.rpc("rpc_resolve_assigned_shifts_for_month", {
+          p_tenant_id: tenantId,
+          p_year: year,
+          p_month: month,
+        });
+        if (error) return jsonResponse({ error: error.message }, 403, origin);
+        return jsonResponse(data, 200, origin);
+      }
       case "resolve_assigned_shift": {
         const { data, error } = await supabase.rpc("rpc_resolve_assigned_shift", {
           p_tenant_id: tenantId,
