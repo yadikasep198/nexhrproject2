@@ -69,6 +69,7 @@ class NexPhase10JLaunchReadinessTest {
         "20261231_phase02f_overtime_work_done_and_drafts.sql",
         "20261231_phase02f_verified_overtime_policy_enforcement.sql",
         "20261231_phase02f_overtime_policy_scope_guard.sql",
+        "20261231_phase02f_overtime_quota_serialization.sql",
       )
 
     val migrationsDir = resolveFile("supabase/migrations")
