@@ -52,7 +52,7 @@ jobs:
         uses: actions/setup-java@v4
         with:
           distribution: temurin
-          java-version: '17'
+          java-version: '21'
 
       # The Android project explicitly uses rootDir/debug.keystore for debugConfig.
       # Generate an ephemeral CI-only debug key; never use this key for release signing.
