@@ -1,0 +1,47 @@
+name: NexHR Development — Provision 20 Synthetic Employee Accounts
+
+on:
+  workflow_dispatch:
+    inputs:
+      confirm_development:
+        description: "Type DEVELOPMENT to confirm this is the isolated development project"
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+concurrency:
+  group: nexhr-dev-account-provisioning
+  cancel-in-progress: false
+
+jobs:
+  provision:
+    if: ${{ github.event.inputs.confirm_development == 'DEVELOPMENT' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+
+      - name: Provision and verify 20 synthetic employee accounts
+        env:
+          APP_ENVIRONMENT: DEVELOPMENT
+          SUPABASE_URL: https://pricdgevhptjhdyiixdj.supabase.co
+          SUPABASE_ANON_KEY: ${{ secrets.NEXHR_DEV_SUPABASE_ANON_KEY }}
+          SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.NEXHR_DEV_SUPABASE_SERVICE_ROLE_KEY }}
+        run: node app/supabase/seeds/provision_dev_20_employee_accounts.mjs
+
+      - name: Upload credentials (short retention)
+        if: success()
+        uses: actions/upload-artifact@v4
+        with:
+          name: nexhr-dev-20-employee-credentials
+          path: nexhr-dev-employee-credentials.json
+          if-no-files-found: error
+          retention-days: 1
