@@ -20,6 +20,7 @@ import okhttp3.WebSocket
 import okhttp3.WebSocketListener
 import okhttp3.HttpUrl.Companion.toHttpUrl
 import okio.ByteString
+import java.util.concurrent.atomic.AtomicInteger
 import org.json.JSONArray
 import org.json.JSONObject
 
@@ -75,19 +76,21 @@ class SupabaseRealtimeClient(
   }
 
   private fun connectOnce(tenantId: String, accessToken: String): Flow<SupabaseDatabaseChange> = callbackFlow {
+    val output = this
     val config = configProvider()
     check(config.isConfigured) { "Supabase belum dikonfigurasi." }
     val base = config.projectUrl.trim().trimEnd('/').toHttpUrl()
     val wsUrl = base.newBuilder()
-      .scheme("wss")
+      .scheme("https")
       .encodedPath("/realtime/v1/websocket")
       .addQueryParameter("apikey", config.publishableAnonKey)
       .addQueryParameter("vsn", "1.0.0")
       .build()
+    val wsUrl = wsUrl.toString().replaceFirst("https://", "wss://")
     val topic = "realtime:tenant-$tenantId"
     var socket: WebSocket? = null
     var heartbeat: Job? = null
-    var ref = 1
+    val ref = AtomicInteger(1)
 
     val listener = object : WebSocketListener() {
       override fun onOpen(webSocket: WebSocket, response: okhttp3.Response) {
@@ -119,10 +122,10 @@ class SupabaseRealtimeClient(
           JSONObject().put("topic", topic).put("event", "phx_join").put("payload", payload)
             .put("ref", "1").put("join_ref", "1").toString(),
         )
-        heartbeat = launch {
+        heartbeat = output.launch {
           while (isActive) {
             delay(25_000L)
-            val heartbeatRef = (++ref).toString()
+            val heartbeatRef = ref.incrementAndGet().toString()
             webSocket.send(
               JSONObject().put("topic", "phoenix").put("event", "heartbeat")
                 .put("payload", JSONObject()).put("ref", heartbeatRef).toString(),
@@ -136,7 +139,7 @@ class SupabaseRealtimeClient(
         val event = message.optString("event")
         val payload = message.optJSONObject("payload") ?: JSONObject()
         if (event == "phx_reply" && payload.optString("status") == "error") {
-          close(1011, "Realtime channel join rejected")
+          output.close(IllegalStateException("Realtime channel join rejected"))
           return
         }
         if (event != "postgres_changes") return
@@ -144,7 +147,7 @@ class SupabaseRealtimeClient(
         val table = data.optString("table").ifBlank { payload.optString("table") }
         val schema = data.optString("schema", "public")
         if (table.isNotBlank()) {
-          trySend(
+          output.trySend(
             SupabaseDatabaseChange(
               schema = schema,
               table = table,
@@ -164,11 +167,11 @@ class SupabaseRealtimeClient(
       }
 
       override fun onClosed(webSocket: WebSocket, code: Int, reason: String) {
-        close()
+        output.close()
       }
 
       override fun onFailure(webSocket: WebSocket, t: Throwable, response: okhttp3.Response?) {
-        close(t)
+        output.close(t)
       }
     }
 
