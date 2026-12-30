@@ -398,9 +398,16 @@ class NexPhase01AUnifiedIamTest {
     assertEquals(6, templates.size)
     assertTrue(templates.all { it.readiness == EmailDeliveryReadiness.NOT_READY })
 
-    val contract = SupabaseGoTrueContract.buildContract()
-    assertEquals(LiveSupabaseAuthReadiness.BLOCKED_NOT_CONFIGURED, contract.readiness)
-    assertTrue(contract.authGatewayEdgeUrl.contains("nexhr-auth-gateway"))
+    val blockedContract = SupabaseGoTrueContract.buildContract(SupabaseConfig(projectUrl = "", publishableAnonKey = ""))
+    assertEquals(LiveSupabaseAuthReadiness.BLOCKED_NOT_CONFIGURED, blockedContract.readiness)
+    assertTrue(blockedContract.authGatewayEdgeUrl.contains("nexhr-auth-gateway"))
+
+    val configuredContract = SupabaseGoTrueContract.buildContract(SupabaseRuntimeConfig.current())
+    assertEquals(
+      if (SupabaseRuntimeConfig.current().isConfigured) LiveSupabaseAuthReadiness.READY_FOR_LIVE_HANDSHAKE
+      else LiveSupabaseAuthReadiness.BLOCKED_NOT_CONFIGURED,
+      configuredContract.readiness,
+    )
 
     val nexVm = NexViewModel()
     nexVm.selectPreviewRole(NexRole.PLATFORM_SUPER_ADMIN)
