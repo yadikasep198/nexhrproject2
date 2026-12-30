@@ -1,13 +1,11 @@
 package com.example
 
-import android.app.Application
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextInput
-import androidx.test.core.app.ApplicationProvider
 import com.example.core.auth.AuthBackendMode
 import com.example.core.auth.AuthErrorCategory
 import com.example.core.auth.AuthenticationState
@@ -126,7 +124,6 @@ class NexDevDummyAuthTest {
   @Test
   @Config(sdk = [36], qualifiers = "w360dp-h800dp-xxhdpi")
   fun factory_uses_dev_dummy_auth_and_logs_into_hr_dashboard_via_login_ui() {
-    ApplicationProvider.getApplicationContext<Application>()
     val store = InMemoryEncryptedAuthSessionStore()
     val vm =
       UnifiedAuthViewModel(
