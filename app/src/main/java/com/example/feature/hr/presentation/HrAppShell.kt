@@ -61,7 +61,6 @@ import com.example.feature.hr.organization.presentation.HrOrganizationScreen
 import com.example.feature.hr.processes.presentation.HrProcessesScreen
 import com.example.feature.profile.presentation.EmployeeProfileScreen
 import com.example.feature.profile.presentation.ProfileViewModel
-import com.example.feature.regulatory.core.domain.RegulatoryContext
 import com.example.feature.regulatory.presentation.RegulatoryLiveHost
 import com.example.feature.workforce.core.domain.WorkforceContext
 import com.example.feature.workforce.presentation.WorkforceIntelligenceScreen
@@ -341,34 +340,6 @@ fun HrAppShell(
     }
   }
   if (showRegulatoryHub) {
-    val session = authUiState?.activeSession
-    val membership = session?.activeMembership
-    val sessionIsAuthorized =
-      session != null &&
-        membership != null &&
-        session.surface.name == "ANDROID" &&
-        session.isValidAt(System.currentTimeMillis()) &&
-        membership.isUsableAt(System.currentTimeMillis()) &&
-        membership.role != NexRole.PLATFORM_SUPER_ADMIN
-    val regulatoryContext =
-      if (sessionIsAuthorized && session != null && membership != null) {
-        RegulatoryContext(
-          tenantId = membership.tenantId,
-          companyName = membership.tenantName,
-          actorId = membership.linkedEmployeeId ?: session.authUserId,
-          actorName = session.fullName,
-          role = membership.role,
-        )
-      } else {
-        RegulatoryContext(
-          tenantId = "",
-          companyName = "",
-          actorId = "",
-          actorName = "",
-          role = NexRole.EMPLOYEE,
-          permissions = emptySet(),
-        )
-      }
     RegulatoryLiveHost(
       authViewModel = authViewModel,
       onBack = { showRegulatoryHub = false },
