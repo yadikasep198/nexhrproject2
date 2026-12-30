@@ -34,7 +34,6 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -52,7 +51,6 @@ import com.example.core.designsystem.components.navigation.NexBottomNavigationBa
 import com.example.core.designsystem.components.navigation.NexNavDestination
 import com.example.core.designsystem.components.overlay.NexSnackbar
 import com.example.core.model.NexRole
-import com.example.core.realtime.SupabaseRealtimeClient
 import com.example.feature.employee.presentation.HomeModalDestination
 import com.example.feature.employee.presentation.NexUiState
 import com.example.feature.employee.presentation.ProfileSubDestination
@@ -63,10 +61,8 @@ import com.example.feature.hr.organization.presentation.HrOrganizationScreen
 import com.example.feature.hr.processes.presentation.HrProcessesScreen
 import com.example.feature.profile.presentation.EmployeeProfileScreen
 import com.example.feature.profile.presentation.ProfileViewModel
-import com.example.feature.regulatory.core.data.SupabaseRegulatoryRepository
 import com.example.feature.regulatory.core.domain.RegulatoryContext
-import com.example.feature.regulatory.presentation.RegulatoryViewModel
-import com.example.feature.regulatory.presentation.RegulatoryIntelligenceScreen
+import com.example.feature.regulatory.presentation.RegulatoryLiveHost
 import com.example.feature.workforce.core.domain.WorkforceContext
 import com.example.feature.workforce.presentation.WorkforceIntelligenceScreen
 import com.example.feature.anomaly.core.domain.AnomalyContext
@@ -113,36 +109,6 @@ fun HrAppShell(
   authViewModel: com.example.feature.auth.presentation.UnifiedAuthViewModel? = null,
 ) {
   val state by hrViewModel.uiState.collectAsStateWithLifecycle()
-  val authUiState = authViewModel?.uiState?.collectAsStateWithLifecycle()?.value
-  val regulatoryRepository = remember(authViewModel) {
-    SupabaseRegulatoryRepository(accessTokenProvider = { authViewModel?.currentAccessToken() })
-  }
-  val regulatoryViewModel = remember(regulatoryRepository) {
-    RegulatoryViewModel(repository = regulatoryRepository)
-  }
-  val regulatoryRealtimeClient = remember { SupabaseRealtimeClient() }
-  LaunchedEffect(showRegulatoryHub, authViewModel, authUiState?.activeSession?.activeTenantId) {
-    if (!showRegulatoryHub) return@LaunchedEffect
-    val session = authUiState?.activeSession ?: return@LaunchedEffect
-    val membership = session.activeMembership ?: return@LaunchedEffect
-    if (
-      session.surface.name != "ANDROID" ||
-      !session.isValidAt(System.currentTimeMillis()) ||
-      !membership.isUsableAt(System.currentTimeMillis()) ||
-      membership.role == NexRole.PLATFORM_SUPER_ADMIN
-    ) return@LaunchedEffect
-
-    regulatoryRealtimeClient.observeTenantChanges(membership.tenantId) {
-      authViewModel?.currentAccessToken()
-    }.collect { change ->
-      if (change.table.startsWith("regulatory_")) {
-        regulatoryViewModel.refreshAll()
-      }
-    }
-  }
-  DisposableEffect(regulatoryRealtimeClient) {
-    onDispose { regulatoryRealtimeClient.close() }
-  }
   var currentTab by remember { mutableStateOf(HrBottomNavTab.BERANDA) }
   var processInitialTab by remember { mutableStateOf("proses") }
   var orgInitialTab by remember { mutableStateOf("struktur") }
@@ -403,9 +369,8 @@ fun HrAppShell(
           permissions = emptySet(),
         )
       }
-    RegulatoryIntelligenceScreen(
-      context = regulatoryContext,
-      viewModel = regulatoryViewModel,
+    RegulatoryLiveHost(
+      authViewModel = authViewModel,
       onBack = { showRegulatoryHub = false },
     )
   }
