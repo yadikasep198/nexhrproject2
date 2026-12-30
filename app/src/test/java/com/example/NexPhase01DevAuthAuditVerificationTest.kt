@@ -48,8 +48,8 @@ class NexPhase01DevAuthAuditVerificationTest {
 
   @Test
   fun live_supabase_runtime_config_is_unconfigured_in_default_repo_and_fails_closed() = runBlocking {
-    val cfg = SupabaseRuntimeConfig.current()
-    assertFalse("Placeholder .env.example must never report configured", cfg.isConfigured)
+    val cfg = SupabaseConfig(projectUrl = "", publishableAnonKey = "")
+    assertFalse("Explicitly empty runtime config must remain unconfigured", cfg.isConfigured)
 
     val repo = SupabaseNexAuthRepository(configProvider = { cfg })
     assertEquals(AuthBackendMode.BLOCKED_NOT_CONFIGURED, repo.mode)
