@@ -58,10 +58,6 @@ fun RegulatoryLiveHost(
       )
     }
 
-  LaunchedEffect(context) {
-    regulatoryViewModel.setContext(context)
-  }
-
   LaunchedEffect(authorized, membership?.tenantId, authViewModel) {
     if (!authorized || membership == null) return@LaunchedEffect
     var lastRefreshAt = 0L
