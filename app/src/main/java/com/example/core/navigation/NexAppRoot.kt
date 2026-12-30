@@ -52,6 +52,7 @@ import com.example.feature.attendance.data.PreviewAttendanceCorrectionRepository
 import com.example.feature.attendance.data.PreviewAttendanceHistoryRepository
 import com.example.feature.attendance.data.PreviewOvertimeRepository
 import com.example.feature.attendance.data.PreviewShiftRepository
+import com.example.feature.attendance.data.SupabaseAttendanceHistoryRepository
 import com.example.feature.attendance.exception.AttendanceExceptionHubHost
 import com.example.feature.attendance.geofence.EmployeeGeofenceVerificationHost
 import com.example.feature.attendance.presentation.AbsensiScreen
@@ -504,10 +505,17 @@ private fun NexAuthorizedDashboardShell(
   val uiState by viewModel.uiState.collectAsStateWithLifecycle()
   val snackbarHostState = remember { SnackbarHostState() }
   val sharedSyncQueue = remember { InMemoryOfflineSyncQueue() }
+  val liveAttendanceHistoryRepository =
+    remember(authViewModel, authorizedSession.activeTenantId) {
+      SupabaseAttendanceHistoryRepository(
+        tenantIdProvider = { authorizedSession.activeTenantId },
+        accessTokenProvider = { authViewModel.currentAccessToken() },
+      )
+    }
   val attendanceViewModel =
-    remember(sharedSyncQueue) {
+    remember(sharedSyncQueue, liveAttendanceHistoryRepository) {
       AttendanceViewModel(
-        historyRepository = PreviewAttendanceHistoryRepository(),
+        historyRepository = liveAttendanceHistoryRepository,
         syncQueue = sharedSyncQueue,
       )
     }
