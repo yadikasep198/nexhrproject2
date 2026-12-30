@@ -44,60 +44,60 @@ class SupabaseAttendanceHistoryRepository(
     }
 
   private suspend fun loadHistoryOrThrow(limit: Int, offset: Int): List<AttendanceHistoryItem> {
-      val tenantId = tenantIdProvider()?.trim().orEmpty()
-      require(tenantId.isNotEmpty()) { "Tenant aktif tidak tersedia. Silakan masuk kembali." }
-      val token = accessTokenProvider()?.trim().orEmpty()
-      require(token.isNotEmpty()) { "Sesi autentikasi tidak tersedia. Silakan masuk kembali." }
-      val response = dataSource.callAction(
-        bearerJwt = token,
-        action = "get_history",
-        tenantId = tenantId,
-        extra = JSONObject().put("limit", limit).put("offset", offset),
-      )
-      val records = response.optJSONArray("records") ?: JSONArray()
-      buildList {
-        for (index in 0 until records.length()) {
-          val row = records.optJSONObject(index) ?: continue
-          val rowTenant = row.optString("tenant_id")
-          if (rowTenant != tenantId) {
-            throw SecurityException("Respons absensi mengandung tenant yang tidak sesuai.")
-          }
-          val date = AttendanceDate.parseIso(row.optString("work_date")) ?: continue
-          val state = row.optString("state").uppercase()
-          val checkInRaw = row.optString("check_in_at")
-          val checkOutRaw = row.optString("check_out_at")
-          val checkIn = parseClock(checkInRaw)
-          val checkOut = parseClock(checkOutRaw)
-          val status = when (state) {
-            "PRESENT" -> AttendanceDayBadgeStatus.PRESENT
-            "LATE" -> AttendanceDayBadgeStatus.LATE
-            "LEAVE_OR_PERMIT" -> AttendanceDayBadgeStatus.PERMIT
-            "OFF" -> AttendanceDayBadgeStatus.OFF
-            "ABSENT" -> AttendanceDayBadgeStatus.ABSENT
-            "NOT_CHECKED_IN" -> if (date == today()) AttendanceDayBadgeStatus.TODAY else AttendanceDayBadgeStatus.ABSENT
-            else -> AttendanceDayBadgeStatus.PENDING_VERIFICATION
-          }
-          add(
-            AttendanceHistoryItem(
-              id = row.optString("id"),
-              tenantId = tenantId,
-              employeeId = row.optString("employee_id"),
-              date = date,
-              checkIn = checkIn,
-              checkOut = checkOut,
-              crossesMidnight = checkIn != null && checkOut != null && checkOut < checkIn,
-              durationMinutes = elapsedMinutes(checkIn, checkOut),
-              lateMinutes = row.optInt("late_minutes", 0).coerceAtLeast(0),
-              workplaceName = row.optString("workplace_name").ifBlank { "Lokasi kerja" },
-              shiftName = "Shift",
-              status = status,
-              note = null,
-              syncStatus = SyncStatus.SYNCED,
-              isPreviewData = false,
-            )
-          )
+    val tenantId = tenantIdProvider()?.trim().orEmpty()
+    require(tenantId.isNotEmpty()) { "Tenant aktif tidak tersedia. Silakan masuk kembali." }
+    val token = accessTokenProvider()?.trim().orEmpty()
+    require(token.isNotEmpty()) { "Sesi autentikasi tidak tersedia. Silakan masuk kembali." }
+    val response = dataSource.callAction(
+      bearerJwt = token,
+      action = "get_history",
+      tenantId = tenantId,
+      extra = JSONObject().put("limit", limit).put("offset", offset),
+    )
+    val records = response.optJSONArray("records") ?: JSONArray()
+    return buildList {
+      for (index in 0 until records.length()) {
+        val row = records.optJSONObject(index) ?: continue
+        val rowTenant = row.optString("tenant_id")
+        if (rowTenant != tenantId) {
+          throw SecurityException("Respons absensi mengandung tenant yang tidak sesuai.")
         }
-      }.sortedByDescending { it.date }
+        val date = AttendanceDate.parseIso(row.optString("work_date")) ?: continue
+        val state = row.optString("state").uppercase()
+        val checkInRaw = row.optString("check_in_at")
+        val checkOutRaw = row.optString("check_out_at")
+        val checkIn = parseClock(checkInRaw)
+        val checkOut = parseClock(checkOutRaw)
+        val status = when (state) {
+          "PRESENT" -> AttendanceDayBadgeStatus.PRESENT
+          "LATE" -> AttendanceDayBadgeStatus.LATE
+          "LEAVE_OR_PERMIT" -> AttendanceDayBadgeStatus.PERMIT
+          "OFF" -> AttendanceDayBadgeStatus.OFF
+          "ABSENT" -> AttendanceDayBadgeStatus.ABSENT
+          "NOT_CHECKED_IN" -> if (date == today()) AttendanceDayBadgeStatus.TODAY else AttendanceDayBadgeStatus.ABSENT
+          else -> AttendanceDayBadgeStatus.PENDING_VERIFICATION
+        }
+        add(
+          AttendanceHistoryItem(
+            id = row.optString("id"),
+            tenantId = tenantId,
+            employeeId = row.optString("employee_id"),
+            date = date,
+            checkIn = checkIn,
+            checkOut = checkOut,
+            crossesMidnight = checkIn != null && checkOut != null && checkOut < checkIn,
+            durationMinutes = elapsedMinutes(checkIn, checkOut),
+            lateMinutes = row.optInt("late_minutes", 0).coerceAtLeast(0),
+            workplaceName = row.optString("workplace_name").ifBlank { "Lokasi kerja" },
+            shiftName = "Shift",
+            status = status,
+            note = null,
+            syncStatus = SyncStatus.SYNCED,
+            isPreviewData = false,
+          )
+        )
+      }
+    }.sortedByDescending { it.date }
   }
 
   private fun parseClock(raw: String): AttendanceClockTime? {
