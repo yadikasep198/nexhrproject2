@@ -75,7 +75,7 @@ class HttpUrlConnectionAuthTransport(
       val status = conn.responseCode
       val stream = if (status in 200..299) conn.inputStream else conn.errorStream
       val body = stream?.bufferedReader(Charsets.UTF_8)?.use { it.readText() }.orEmpty()
-      return AuthHttpResponse(statusCode = status, body = body)
+      AuthHttpResponse(statusCode = status, body = body)
     } catch (io: IOException) {
       throw AuthBackendException(
         category = AuthErrorCategory.NETWORK_ERROR,
