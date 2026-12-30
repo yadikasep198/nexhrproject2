@@ -235,7 +235,9 @@ object AttendanceTimeCalculator {
         "Durasi lembur melebihi batas kebijakan harian (${formatDuration(policy.maxMinutesPerDay)})."
       )
     }
-    if (currentMonthApprovedAndPendingMinutes + duration > policy.maxMinutesPerMonth) {
+    if (policy.maxMinutesPerMonth > 0 &&
+      currentMonthApprovedAndPendingMinutes + duration > policy.maxMinutesPerMonth
+    ) {
       return OvertimeValidationResult.Invalid(
         "Total lembur periode ini melebihi batas kebijakan (${formatDuration(policy.maxMinutesPerMonth)})."
       )
