@@ -42,7 +42,7 @@ class NexStage1ReadinessTest {
   }
 
   @Test
-  fun stage1_migration_bootstrap_script_covers_all_59_files_in_exact_order_and_guards_prod() {
+  fun stage1_migration_bootstrap_script_covers_all_60_files_in_exact_order_and_guards_prod() {
     val runner = resolveRepoFile("supabase/stage1_run_migrations.sh").readText()
     val migrationsDir = resolveRepoFile("supabase/migrations")
     val diskSql = migrationsDir.listFiles { f -> f.extension == "sql" }?.map { it.name }?.toSet().orEmpty()
@@ -53,10 +53,10 @@ class NexStage1ReadinessTest {
         .map { it.groupValues[1] }
         .toList()
 
-    assertEquals(59, listedSql.size)
+    assertEquals(60, listedSql.size)
     assertEquals(diskSql, listedSql.toSet())
     assertEquals("20261227_inbox_profile_ui01f.sql", listedSql.first())
-    assertEquals("20261231_phase09a_regulatory_realtime_publication.sql", listedSql.last())
+    assertEquals("20261231_phase09a_regulatory_reference_permission_guard.sql", listedSql.last())
     assertTrue(runner.contains("ON_ERROR_STOP=1"))
     assertTrue(runner.contains("--single-transaction"))
     assertTrue(runner.contains("CONFIRM_PRODUCTION_MIGRATION"))
@@ -269,6 +269,36 @@ class NexStage1ReadinessTest {
     listOf("regulatory_sources", "regulatory_versions", "regulatory_impact_assessments", "regulatory_action_items", "regulatory_review_comments").forEach {
       assertTrue(migration.contains("'$it'"))
     }
+  }
+
+  @Test
+  fun phase09a_global_regulatory_reads_require_tenant_permission_and_platform_audit_isolated() {
+    val migration = resolveRepoFile("supabase/migrations/20261231_phase09a_regulatory_permission_rls.sql").readText()
+    listOf("regulatory.registry.view", "regulatory.analysis.view", "regulatory.action.view", "regulatory.impact.view_all").forEach {
+      assertTrue(migration.contains(it))
+    }
+    assertTrue(migration.contains("has_current_tenant_regulatory_permission"))
+    assertTrue(migration.contains("USING (public.is_platform_super_admin())"))
+    assertTrue(migration.contains("AFTER INSERT OR UPDATE OF tenant_id, code, is_system"))
+    assertTrue(migration.contains("ON CONFLICT (tenant_id, role_id, permission_code) DO NOTHING"))
+  }
+
+  @Test
+  fun phase09a_regulatory_reference_rows_require_registry_permission_even_when_global() {
+    val migration = resolveRepoFile("supabase/migrations/20261231_phase09a_regulatory_reference_permission_guard.sql").readText()
+    assertTrue(migration.contains("has_current_tenant_regulatory_permission('regulatory.registry.view')"))
+    assertTrue(migration.contains("tenant_id IS NULL"))
+  }
+
+  @Test
+  fun phase09a_realtime_client_subscribes_to_regulatory_global_and_tenant_tables() {
+    val client = resolveRepoFile("src/main/java/com/example/core/realtime/SupabaseRealtimeClient.kt").readText()
+    val shell = resolveRepoFile("src/main/java/com/example/feature/hr/presentation/HrAppShell.kt").readText()
+    assertTrue(client.contains("private val globalTables"))
+    assertTrue(client.contains("regulatory_impact_assessments"))
+    assertTrue(client.contains("regulatory_sources"))
+    assertTrue(shell.contains("change.table.startsWith(\"regulatory_\")"))
+    assertTrue(shell.contains("regulatoryViewModel.refreshAll()"))
   }
 
 }
