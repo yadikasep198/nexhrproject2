@@ -21,7 +21,6 @@ import com.example.core.designsystem.theme.NexHRTheme
 import com.example.core.model.NexRole
 import com.example.core.navigation.NexAppRoot
 import com.example.feature.auth.presentation.UnifiedAuthViewModel
-import com.example.feature.auth.presentation.UnifiedAuthViewModelFactory
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
@@ -127,9 +126,14 @@ class NexDevDummyAuthTest {
   @Test
   @Config(sdk = [36], qualifiers = "w360dp-h800dp-xxhdpi")
   fun factory_uses_dev_dummy_auth_and_logs_into_hr_dashboard_via_login_ui() {
-    val app = ApplicationProvider.getApplicationContext<Application>()
-    val factory = UnifiedAuthViewModelFactory(app)
-    val vm = factory.create(UnifiedAuthViewModel::class.java)
+    ApplicationProvider.getApplicationContext<Application>()
+    val store = InMemoryEncryptedAuthSessionStore()
+    val vm =
+      UnifiedAuthViewModel(
+        authRepository = DevDummySupabaseAuthRepository(sessionStore = store),
+        encryptedSessionStore = store,
+        startInInitializingState = true,
+      )
 
     composeTestRule.setContent {
       NexHRTheme {
