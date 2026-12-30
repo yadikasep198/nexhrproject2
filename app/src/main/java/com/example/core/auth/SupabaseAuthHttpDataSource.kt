@@ -8,6 +8,8 @@ import org.json.JSONObject
 import java.io.IOException
 import java.net.HttpURLConnection
 import java.net.URL
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 
 /**
  * NEXHR PHASE 01B — REAL SUPABASE GOTRUE & AUTH GATEWAY HTTPS DATA SOURCE
@@ -43,7 +45,7 @@ class HttpUrlConnectionAuthTransport(
     url: String,
     headers: Map<String, String>,
     jsonBody: String?,
-  ): AuthHttpResponse {
+  ): AuthHttpResponse = withContext(Dispatchers.IO) {
     val parsedUrl = URL(url)
     if (!parsedUrl.protocol.equals("https", ignoreCase = true)) {
       throw AuthBackendException(
