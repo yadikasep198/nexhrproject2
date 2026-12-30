@@ -52,4 +52,14 @@ class NexIndonesiaLaborComplianceFoundationTest {
     assertTrue(migration.contains("NEW.as_of_date >= v_obligation.expiration_date"))
   }
 
+  @Test
+  fun verified_obligations_are_immutable_and_audited_with_independent_reviewer() {
+    val migration = source("supabase/migrations/20261231_phase09a_immutable_legal_obligations.sql")
+    assertTrue(migration.contains("Verified legal obligations are immutable"))
+    assertTrue(migration.contains("The obligation creator cannot verify their own legal obligation"))
+    assertTrue(migration.contains("NEW.verified_by_user_id IS DISTINCT FROM auth.uid()"))
+    assertTrue(migration.contains("regulatory_obligation_verification_events"))
+    assertTrue(migration.contains("NEW.assessed_by_user_id := auth.uid()"))
+    assertTrue(migration.contains("NEW.updated_by_user_id := auth.uid()"))
+  }
 }
