@@ -27,6 +27,10 @@ class NexPhase02FVerifiedPolicyContractTest {
     val scopeGuard = source("supabase/migrations/20261231_phase02f_overtime_policy_scope_guard.sql")
     assertTrue(scopeGuard.contains("NEW.work_system <> 'FIVE_DAY'"))
     assertTrue(scopeGuard.contains(":M:"))
+    val quotaGuard = source("supabase/migrations/20261231_phase02f_overtime_quota_serialization.sql")
+    assertTrue(quotaGuard.contains("v_daily_used + v_duration"))
+    assertTrue(quotaGuard.contains("v_budget_scope_key"))
+    assertTrue(quotaGuard.contains("CEIL(v_budget.max_hours_quota * 60)"))
     assertTrue(migration.contains("trg_enforce_verified_overtime_policy_before_insert"))
   }
 
