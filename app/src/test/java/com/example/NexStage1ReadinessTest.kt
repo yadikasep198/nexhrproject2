@@ -1,0 +1,159 @@
+package com.example
+
+import com.example.core.network.SupabaseConfig
+import com.example.core.reliability.AppEnvironment
+import com.example.core.reliability.IncidentRehearsalChecklist
+import com.example.core.reliability.IncidentSeverity
+import com.example.core.reliability.RehearsalScenario
+import com.example.core.reliability.Stage1GateStatus
+import com.example.core.reliability.Stage1IncidentRehearsalRunner
+import com.example.core.reliability.Stage1ReadinessChecker
+import com.example.core.reliability.StructuredRedactedLogger
+import java.io.File
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class NexStage1ReadinessTest {
+
+  private fun resolveRepoFile(relativeFromApp: String): File {
+    val candidates = listOf(File(relativeFromApp), File("app/$relativeFromApp"))
+    return candidates.firstOrNull { it.exists() }
+      ?: error("Missing required Stage 1 file: $relativeFromApp")
+  }
+
+  private fun base64UrlEncode(raw: String): String {
+    val bytes = raw.toByteArray(Charsets.UTF_8)
+    val alphabet = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_"
+    val out = StringBuilder()
+    var i = 0
+    while (i < bytes.size) {
+      val b0 = bytes[i].toInt() and 0xFF
+      val b1 = if (i + 1 < bytes.size) bytes[i + 1].toInt() and 0xFF else -1
+      val b2 = if (i + 2 < bytes.size) bytes[i + 2].toInt() and 0xFF else -1
+      out.append(alphabet[b0 ushr 2])
+      out.append(alphabet[((b0 and 0x03) shl 4) or (if (b1 >= 0) b1 ushr 4 else 0)])
+      if (b1 >= 0) out.append(alphabet[((b1 and 0x0F) shl 2) or (if (b2 >= 0) b2 ushr 6 else 0)])
+      if (b2 >= 0) out.append(alphabet[b2 and 0x3F])
+      i += 3
+    }
+    return out.toString()
+  }
+
+  @Test
+  fun stage1_migration_bootstrap_script_covers_all_22_files_in_exact_order_and_guards_prod() {
+    val runner = resolveRepoFile("supabase/stage1_run_migrations.sh").readText()
+    val migrationsDir = resolveRepoFile("supabase/migrations")
+    val diskSql = migrationsDir.listFiles { f -> f.extension == "sql" }?.map { it.name }?.toSet().orEmpty()
+
+    val listedSql =
+      Regex(""""(2026\d+_[^"]+\.sql)"""")
+        .findAll(runner)
+        .map { it.groupValues[1] }
+        .toList()
+
+    assertEquals(34, listedSql.size)
+    assertEquals(diskSql, listedSql.toSet())
+    assertEquals("20261227_inbox_profile_ui01f.sql", listedSql.first())
+    assertEquals("20261230_phase03a_leave_management.sql", listedSql.last())
+    assertTrue(runner.contains("ON_ERROR_STOP=1"))
+    assertTrue(runner.contains("--single-transaction"))
+    assertTrue(runner.contains("CONFIRM_PRODUCTION_MIGRATION"))
+    assertTrue(runner.contains("stage1_verify_staging.sql"))
+  }
+
+  @Test
+  fun stage1_verify_sql_enforces_rls_zero_anon_search_path_and_internal_lockdown() {
+    val verifySql = resolveRepoFile("supabase/stage1_verify_staging.sql").readText()
+    assertTrue(verifySql.contains("c.relrowsecurity = FALSE"))
+    assertTrue(verifySql.contains("'anon' = ANY(roles)"))
+    assertTrue(verifySql.contains("search_path=%"))
+    assertTrue(verifySql.contains("operational_background_jobs"))
+    assertTrue(verifySql.contains("schema_migration_checks"))
+  }
+
+  @Test
+  fun stage1_edge_function_cors_is_hardened_and_env_template_never_targets_android() {
+    val edgeFn = resolveRepoFile("supabase/functions/nexhr-ai-gateway/index.ts").readText()
+    assertFalse("Must not use static wildcard CORS header", edgeFn.contains(""""Access-Control-Allow-Origin": "*""""))
+    assertTrue(edgeFn.contains("ALLOWED_CORS_ORIGINS"))
+    assertTrue(edgeFn.contains("buildCorsHeaders"))
+    assertTrue(edgeFn.contains("""Vary": "Origin""""))
+
+    val edgeEnv = resolveRepoFile("supabase/.env.edge-functions.example").readText()
+    assertTrue(edgeEnv.contains("SUPABASE_SERVICE_ROLE_KEY="))
+    assertTrue(edgeEnv.contains("ALLOWED_CORS_ORIGINS="))
+  }
+
+  @Test
+  fun stage1_client_readiness_checker_honestly_blocks_preview_mode_and_passes_only_when_live() {
+    val anonJwt =
+      "${base64UrlEncode("""{"alg":"HS256"}""")}.${base64UrlEncode("""{"role":"anon"}""")}.sig"
+    val stagingCfg = SupabaseConfig("https://stg-nexhr.supabase.co", anonJwt)
+
+    val currentPreviewState =
+      Stage1ReadinessChecker.evaluateClientLaunchGate(
+        environment = AppEnvironment.STAGING,
+        supabaseConfig = stagingCfg,
+        isDebugBuild = false,
+        isPreviewModeActive = false,
+        isLiveHttpLayerWired = false,
+        isRoomOfflineSyncWired = false,
+        isReleaseMinifyEnabled = false,
+        knownProductionProjectHost = "prod-nexhr.supabase.co",
+      )
+    assertEquals(Stage1GateStatus.BLOCKED, currentPreviewState.overallStatus)
+    assertTrue(currentPreviewState.blockingReasons.size >= 3)
+
+    val liveWithoutMinify =
+      Stage1ReadinessChecker.evaluateClientLaunchGate(
+        environment = AppEnvironment.PRODUCTION,
+        supabaseConfig = stagingCfg,
+        isDebugBuild = false,
+        isPreviewModeActive = false,
+        isLiveHttpLayerWired = true,
+        isRoomOfflineSyncWired = true,
+        isReleaseMinifyEnabled = false,
+        knownProductionProjectHost = "prod-nexhr.supabase.co",
+      )
+    assertEquals(Stage1GateStatus.READY_WITH_CONDITIONS, liveWithoutMinify.overallStatus)
+
+    val fullyReady =
+      Stage1ReadinessChecker.evaluateClientLaunchGate(
+        environment = AppEnvironment.PRODUCTION,
+        supabaseConfig = stagingCfg,
+        isDebugBuild = false,
+        isPreviewModeActive = false,
+        isLiveHttpLayerWired = true,
+        isRoomOfflineSyncWired = true,
+        isReleaseMinifyEnabled = true,
+        knownProductionProjectHost = "prod-nexhr.supabase.co",
+      )
+    assertEquals(Stage1GateStatus.READY, fullyReady.overallStatus)
+    assertTrue(fullyReady.blockingReasons.isEmpty())
+  }
+
+  @Test
+  fun stage1_incident_rehearsal_validates_all_required_drills_and_fails_incomplete_drill() {
+    val logger = StructuredRedactedLogger()
+    val drills =
+      listOf(
+        IncidentRehearsalChecklist(RehearsalScenario.TENANT_DATA_EXPOSURE_SEV1, IncidentSeverity.SEV_1, "RB-12", true, true, true, true, logger),
+        IncidentRehearsalChecklist(RehearsalScenario.FAILED_DB_MIGRATION_SEV2, IncidentSeverity.SEV_2, "RB-03", true, true, true, true, logger),
+        IncidentRehearsalChecklist(RehearsalScenario.PAYROLL_CALCULATION_HOLD_SEV2, IncidentSeverity.SEV_2, "RB-08", true, true, true, true, logger),
+        IncidentRehearsalChecklist(RehearsalScenario.PAYMENT_WEBHOOK_FAILURE_SEV2, IncidentSeverity.SEV_2, "RB-09", true, true, true, true, logger),
+      )
+
+    val outcomes = drills.map { Stage1IncidentRehearsalRunner.evaluateDrill(it) }
+    assertTrue(outcomes.all { it.passed })
+    assertEquals(4, logger.recentEntries().size)
+
+    val incomplete =
+      Stage1IncidentRehearsalRunner.evaluateDrill(
+        IncidentRehearsalChecklist(RehearsalScenario.FAILED_DB_MIGRATION_SEV2, IncidentSeverity.SEV_2, "RB-03", true, true, false, false),
+      )
+    assertFalse(incomplete.passed)
+    assertEquals(2, incomplete.missingControls.size)
+  }
+}

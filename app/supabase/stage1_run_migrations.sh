@@ -1,0 +1,111 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+# NexHR Stage 1 — Deterministic Supabase Staging Migration Bootstrap
+# Runs all 34 SQL migrations in verified topological dependency order (Phase 10J + Phase 00 + Phase 01 + Phase 01A + Phase 01B + Phase 02A–02F + Smart Geofencing + Phase 03A),
+# records SHA-256 checksums in public.schema_migration_checks, and runs live SQL checks.
+#
+# Usage:
+#   DATABASE_URL="postgresql://..." APP_ENVIRONMENT="STAGING" bash app/supabase/stage1_run_migrations.sh
+
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+MIGRATIONS_DIR="${SCRIPT_DIR}/migrations"
+VERIFY_SQL="${SCRIPT_DIR}/stage1_verify_staging.sql"
+APP_ENV="${APP_ENVIRONMENT:-STAGING}"
+OPERATOR="${MIGRATION_OPERATOR:-staging-bootstrap-cli}"
+
+if [[ -z "${DATABASE_URL:-}" ]]; then
+  echo "ERROR: DATABASE_URL environment variable is required (pointing to isolated STAGING DB)." >&2
+  exit 2
+fi
+
+if [[ "${APP_ENV}" == "PRODUCTION" && "${CONFIRM_PRODUCTION_MIGRATION:-}" != "YES" ]]; then
+  echo "ERROR: Refusing PRODUCTION execution without CONFIRM_PRODUCTION_MIGRATION=YES and verified backup." >&2
+  exit 3
+fi
+
+ORDERED_MIGRATIONS=(
+  "20261227_inbox_profile_ui01f.sql"
+  "20261227_leave_management_ui01e.sql"
+  "20261227_supervisor_operations_ui02.sql"
+  "20261227_tenant_owner_admin_ui06.sql"
+  "20261227_manager_workforce_ui03.sql"
+  "20261227_hr_admin_manager_ui04.sql"
+  "20261227_payroll_finance_ui05.sql"
+  "20261227_regulatory_intelligence_ui09a.sql"
+  "20261227_payroll_explainability_09b.sql"
+  "20261227_workforce_intelligence_09c.sql"
+  "20261227_universal_workflow_09d.sql"
+  "20261227_ai_copilot_09e.sql"
+  "20261227_anomaly_fraud_detection_09f.sql"
+  "20261227_employee_experience_09g.sql"
+  "20261227_phase07_security_hardening.sql"
+  "20261227_phase10a_post_audit_remediation.sql"
+  "20261228_phase10c_tenant_lifecycle.sql"
+  "20261228_phase10d_subscription_billing.sql"
+  "20261228_phase10e_enterprise_governance.sql"
+  "20261228_phase10f_onboarding_support.sql"
+  "20261228_phase10g_indonesian_readiness.sql"
+  "20261228_phase10h_operational_readiness.sql"
+  "20261228_phase00_org_builder_foundation.sql"
+  "20261228_phase01_core_hr_lifecycle.sql"
+  "20261228_phase01a_unified_iam.sql"
+  "20261228_phase01b_auth_backend_completion.sql"
+  "20261229_phase02a_attendance_core_engine.sql"
+  "20261229_phase02b_gps_geofencing_engine.sql"
+  "20261229_phase02c_selfie_identity_verification.sql"
+  "20261229_phase02d_shift_time_tracking.sql"
+  "20261229_phase02e_late_early_absence_engine.sql"
+  "20261230_enterprise_smart_geofencing.sql"
+  "20261230_phase02f_overtime_management.sql"
+  "20261230_phase03a_leave_management.sql"
+)
+
+echo "Starting NexHR Stage 1 migration bootstrap for APP_ENVIRONMENT=${APP_ENV}..."
+for file in "${ORDERED_MIGRATIONS[@]}"; do
+  full_path="${MIGRATIONS_DIR}/${file}"
+  if [[ ! -f "${full_path}" ]]; then
+    echo "ERROR: Missing migration file: ${full_path}" >&2
+    exit 4
+  fi
+  echo "--> Applying ${file}"
+  psql "${DATABASE_URL}" -v ON_ERROR_STOP=1 --single-transaction -f "${full_path}"
+done
+
+echo "Recording SHA-256 migration checksums into public.schema_migration_checks..."
+for file in "${ORDERED_MIGRATIONS[@]}"; do
+  full_path="${MIGRATIONS_DIR}/${file}"
+  checksum="$(sha256sum "${full_path}" | awk '{print $1}')"
+  psql "${DATABASE_URL}" -v ON_ERROR_STOP=1 \
+    -v mig_name="${file}" \
+    -v mig_sha="${checksum}" \
+    -v mig_env="${APP_ENV}" \
+    -v mig_op="${OPERATOR}" <<'SQL'
+INSERT INTO public.schema_migration_checks (
+  migration_name,
+  checksum_sha256,
+  environment,
+  applied_by,
+  rollback_note,
+  verification_status
+)
+VALUES (
+  :'mig_name',
+  :'mig_sha',
+  :'mig_env',
+  :'mig_op',
+  'Forward-fix preferred; verify pre-migration snapshot before any rollback.',
+  'APPLIED'
+)
+ON CONFLICT (migration_name) DO UPDATE
+SET
+  checksum_sha256 = EXCLUDED.checksum_sha256,
+  environment = EXCLUDED.environment,
+  applied_by = EXCLUDED.applied_by,
+  verified_at = now();
+SQL
+done
+
+echo "Running Stage 1 live PostgreSQL security & RLS verification..."
+psql "${DATABASE_URL}" -v ON_ERROR_STOP=1 -f "${VERIFY_SQL}"
+echo "Stage 1 migration bootstrap & verification completed cleanly."

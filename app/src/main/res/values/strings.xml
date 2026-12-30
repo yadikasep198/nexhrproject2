@@ -1,0 +1,29 @@
+<resources>
+    <string name="app_name">NexHR</string>
+    <string name="nav_home">Beranda</string>
+    <string name="nav_attendance">Absensi</string>
+    <string name="nav_leave">Cuti</string>
+    <string name="nav_inbox">Masuk</string>
+    <string name="nav_profile">Profil</string>
+    <string name="backend_preview_banner">Mode Pratinjau UI • Supabase belum terhubung</string>
+    <string name="loc_tab_title">Lokalisasi ID</string>
+    <string name="loc_timezone_wib">WIB (Asia/Jakarta)</string>
+    <string name="loc_timezone_wita">WITA (Asia/Makassar)</string>
+    <string name="loc_timezone_wit">WIT (Asia/Jayapura)</string>
+    <string name="loc_legal_disclaimer">Template dan referensi regulasi wajib ditinjau hukum sebelum penggunaan resmi.</string>
+    <string name="loc_tax_invoice_notice">Faktur aplikasi bukan e-Faktur pajak resmi tanpa integrasi DJP yang sah.</string>
+    <string name="loc_pdp_masking_notice">NIK, NPWP, dan nomor rekening disamarkan sesuai prinsip pelindungan data pribadi.</string>
+    <string name="geo_verify_title">Verifikasi Lokasi Absensi</string>
+    <string name="geo_verify_checkin_subtitle">Mode Check-in • Verifikasi GPS</string>
+    <string name="geo_verify_checkout_subtitle">Mode Check-out • Verifikasi GPS</string>
+    <string name="geo_verify_allow_location">Izinkan Lokasi</string>
+    <string name="geo_verify_enable_precise">Aktifkan Presisi</string>
+    <string name="geo_verify_open_settings">Buka Pengaturan</string>
+    <string name="geo_verify_retry_gps">Cek Ulang GPS</string>
+    <string name="geo_verify_back">Kembali</string>
+    <string name="geo_verify_entry_cta">Verifikasi Lokasi GPS</string>
+    <string name="geo_verify_mock_title">Indikator lokasi tiruan terdeteksi</string>
+    <string name="geo_verify_mock_desc">Perangkat melaporkan sinyal mock location. Kehadiran mungkin memerlukan tinjauan HR/Admin dan tidak otomatis dianggap pelanggaran.</string>
+    <string name="geo_verify_privacy_title">Privasi Lokasi (UU PDP)</string>
+    <string name="geo_verify_privacy_desc">Lokasi hanya dibaca saat Anda membuka layar absensi untuk verifikasi kehadiran. NexHR tidak melacak lokasi di latar belakang.</string>
+</resources>
