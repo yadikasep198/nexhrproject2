@@ -61,7 +61,9 @@ import com.example.feature.hr.organization.presentation.HrOrganizationScreen
 import com.example.feature.hr.processes.presentation.HrProcessesScreen
 import com.example.feature.profile.presentation.EmployeeProfileScreen
 import com.example.feature.profile.presentation.ProfileViewModel
+import com.example.feature.regulatory.core.data.SupabaseRegulatoryRepository
 import com.example.feature.regulatory.core.domain.RegulatoryContext
+import com.example.feature.regulatory.presentation.RegulatoryViewModel
 import com.example.feature.regulatory.presentation.RegulatoryIntelligenceScreen
 import com.example.feature.workforce.core.domain.WorkforceContext
 import com.example.feature.workforce.presentation.WorkforceIntelligenceScreen
@@ -109,6 +111,13 @@ fun HrAppShell(
   authViewModel: com.example.feature.auth.presentation.UnifiedAuthViewModel? = null,
 ) {
   val state by hrViewModel.uiState.collectAsStateWithLifecycle()
+  val authUiState = authViewModel?.uiState?.collectAsStateWithLifecycle()?.value
+  val regulatoryRepository = remember(authViewModel) {
+    SupabaseRegulatoryRepository(accessTokenProvider = { authViewModel?.currentAccessToken() })
+  }
+  val regulatoryViewModel = remember(regulatoryRepository) {
+    RegulatoryViewModel(repository = regulatoryRepository)
+  }
   var currentTab by remember { mutableStateOf(HrBottomNavTab.BERANDA) }
   var processInitialTab by remember { mutableStateOf("proses") }
   var orgInitialTab by remember { mutableStateOf("struktur") }
@@ -341,15 +350,37 @@ fun HrAppShell(
     }
   }
   if (showRegulatoryHub) {
-    RegulatoryIntelligenceScreen(
-      context =
+    val session = authUiState?.activeSession
+    val membership = session?.activeMembership
+    val sessionIsAuthorized =
+      session != null &&
+        membership != null &&
+        session.surface.name == "ANDROID" &&
+        session.isValidAt(System.currentTimeMillis()) &&
+        membership.isUsableAt(System.currentTimeMillis()) &&
+        membership.role != NexRole.PLATFORM_SUPER_ADMIN
+    val regulatoryContext =
+      if (sessionIsAuthorized && session != null && membership != null) {
         RegulatoryContext(
-          tenantId = state.context.tenantId,
-          companyName = state.context.companyName,
-          actorId = state.context.actorEmployeeId,
-          actorName = state.context.actorName,
-          role = state.context.activeRole,
-        ),
+          tenantId = membership.tenantId,
+          companyName = membership.tenantName,
+          actorId = membership.linkedEmployeeId ?: session.authUserId,
+          actorName = session.fullName,
+          role = membership.role,
+        )
+      } else {
+        RegulatoryContext(
+          tenantId = "",
+          companyName = "",
+          actorId = "",
+          actorName = "",
+          role = NexRole.EMPLOYEE,
+          permissions = emptySet(),
+        )
+      }
+    RegulatoryIntelligenceScreen(
+      context = regulatoryContext,
+      viewModel = regulatoryViewModel,
       onBack = { showRegulatoryHub = false },
     )
   }
