@@ -257,9 +257,9 @@ class NexStage1ReadinessTest {
       "approveAction",
     ).forEach { method ->
       val start = repository.indexOf("override suspend fun $method")
-      assertTrue(start >= 0, "Missing implementation: $method")
+      assertTrue("Missing implementation: $method", start >= 0)
       val end = repository.indexOf("\n  override suspend fun", start + 1).let { if (it < 0) repository.length else it }
-      assertTrue(repository.substring(start, end).contains("blocked("), "$method must fail closed until server RPC exists")
+      assertTrue("$method must fail closed until server RPC exists", repository.substring(start, end).contains("blocked("))
     }
   }
 
