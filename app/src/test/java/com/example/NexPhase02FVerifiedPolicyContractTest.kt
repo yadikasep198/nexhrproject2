@@ -24,6 +24,9 @@ class NexPhase02FVerifiedPolicyContractTest {
     assertTrue(migration.contains("block_on_budget_exceeded = true"))
     assertTrue(migration.contains("max_hours_quota"))
     assertTrue(migration.contains("pg_advisory_xact_lock"))
+    val scopeGuard = source("supabase/migrations/20261231_phase02f_overtime_policy_scope_guard.sql")
+    assertTrue(scopeGuard.contains("NEW.work_system <> 'FIVE_DAY'"))
+    assertTrue(scopeGuard.contains(":M:"))
     assertTrue(migration.contains("trg_enforce_verified_overtime_policy_before_insert"))
   }
 
