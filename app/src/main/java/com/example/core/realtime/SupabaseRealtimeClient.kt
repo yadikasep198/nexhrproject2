@@ -21,6 +21,7 @@ import okhttp3.WebSocketListener
 import okhttp3.HttpUrl.Companion.toHttpUrl
 import okio.ByteString
 import java.util.concurrent.atomic.AtomicInteger
+import java.util.concurrent.ConcurrentHashMap
 import org.json.JSONArray
 import org.json.JSONObject
 
@@ -56,13 +57,19 @@ class SupabaseRealtimeClient(
     "tenant_onboarding_steps", "tenant_onboarding_tasks", "work_schedules", "workflow_assignments",
   )
 
-  fun observeTenantChanges(tenantId: String, accessToken: String): Flow<SupabaseDatabaseChange> = flow {
+  private val activeSockets = ConcurrentHashMap.newKeySet<WebSocket>()
+
+  fun observeTenantChanges(
+    tenantId: String,
+    accessTokenProvider: suspend () -> String?,
+  ): Flow<SupabaseDatabaseChange> = flow {
     require(tenantId.isNotBlank()) { "Tenant aktif wajib tersedia untuk Realtime." }
-    require(accessToken.isNotBlank()) { "Access token wajib tersedia untuk Realtime." }
     var retryAttempt = 0
     while (currentCoroutineContext().isActive) {
       try {
-        emitAll(connectOnce(tenantId, accessToken))
+        val accessToken = accessTokenProvider()?.takeIf(String::isNotBlank)
+          ?: throw IllegalStateException("Access token tidak tersedia untuk Realtime.")
+        emitAll(connectOnce(tenantId, accessToken, accessTokenProvider))
         retryAttempt = 0
       } catch (cancelled: CancellationException) {
         throw cancelled
@@ -75,7 +82,11 @@ class SupabaseRealtimeClient(
     }
   }
 
-  private fun connectOnce(tenantId: String, accessToken: String): Flow<SupabaseDatabaseChange> = callbackFlow {
+  private fun connectOnce(
+    tenantId: String,
+    accessToken: String,
+    accessTokenProvider: suspend () -> String?,
+  ): Flow<SupabaseDatabaseChange> = callbackFlow {
     val output = this
     val config = configProvider()
     check(config.isConfigured) { "Supabase belum dikonfigurasi." }
@@ -91,6 +102,7 @@ class SupabaseRealtimeClient(
     var socket: WebSocket? = null
     var heartbeat: Job? = null
     val ref = AtomicInteger(1)
+    var activeToken = accessToken
 
     val listener = object : WebSocketListener() {
       override fun onOpen(webSocket: WebSocket, response: okhttp3.Response) {
@@ -125,6 +137,15 @@ class SupabaseRealtimeClient(
         heartbeat = output.launch {
           while (isActive) {
             delay(25_000L)
+            val refreshedToken = accessTokenProvider()?.takeIf(String::isNotBlank)
+            if (refreshedToken != null && refreshedToken != activeToken) {
+              activeToken = refreshedToken
+              webSocket.send(
+                JSONObject().put("topic", topic).put("event", "access_token")
+                  .put("payload", JSONObject().put("access_token", refreshedToken))
+                  .put("ref", ref.incrementAndGet().toString()).put("join_ref", "1").toString(),
+              )
+            }
             val heartbeatRef = ref.incrementAndGet().toString()
             webSocket.send(
               JSONObject().put("topic", "phoenix").put("event", "heartbeat")
@@ -167,22 +188,27 @@ class SupabaseRealtimeClient(
       }
 
       override fun onClosed(webSocket: WebSocket, code: Int, reason: String) {
+        activeSockets.remove(webSocket)
         output.close()
       }
 
       override fun onFailure(webSocket: WebSocket, t: Throwable, response: okhttp3.Response?) {
+        activeSockets.remove(webSocket)
         output.close(t)
       }
     }
 
     socket = httpClient.newWebSocket(Request.Builder().url(wsUrl).build(), listener)
+    socket?.let(activeSockets::add)
     awaitClose {
       heartbeat?.cancel()
-      socket?.close(1000, "NexHR screen scope ended")
+      socket?.let { activeSockets.remove(it); it.close(1000, "NexHR screen scope ended") }
     }
   }
 
   override fun close() {
+    activeSockets.toList().forEach { it.close(1000, "NexHR realtime scope ended") }
+    activeSockets.clear()
     httpClient.dispatcher.cancelAll()
   }
 }
