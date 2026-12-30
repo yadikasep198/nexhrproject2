@@ -42,7 +42,7 @@ class NexStage1ReadinessTest {
   }
 
   @Test
-  fun stage1_migration_bootstrap_script_covers_all_54_files_in_exact_order_and_guards_prod() {
+  fun stage1_migration_bootstrap_script_covers_all_55_files_in_exact_order_and_guards_prod() {
     val runner = resolveRepoFile("supabase/stage1_run_migrations.sh").readText()
     val migrationsDir = resolveRepoFile("supabase/migrations")
     val diskSql = migrationsDir.listFiles { f -> f.extension == "sql" }?.map { it.name }?.toSet().orEmpty()
@@ -53,10 +53,10 @@ class NexStage1ReadinessTest {
         .map { it.groupValues[1] }
         .toList()
 
-    assertEquals(54, listedSql.size)
+    assertEquals(55, listedSql.size)
     assertEquals(diskSql, listedSql.toSet())
     assertEquals("20261227_inbox_profile_ui01f.sql", listedSql.first())
-    assertEquals("20261231_phase09a_active_membership_permission_helpers.sql", listedSql.last())
+    assertEquals("20261231_phase09a_trusted_web_legal_reviewer.sql", listedSql.last())
     assertTrue(runner.contains("ON_ERROR_STOP=1"))
     assertTrue(runner.contains("--single-transaction"))
     assertTrue(runner.contains("CONFIRM_PRODUCTION_MIGRATION"))
@@ -182,6 +182,18 @@ class NexStage1ReadinessTest {
     assertTrue(migration.contains("m.expires_at IS NULL OR m.expires_at > now()"))
     assertTrue(migration.contains("t.status NOT IN ('SUSPENDED','CLOSED','ARCHIVED')"))
     assertTrue(migration.contains("SET search_path TO 'pg_catalog', 'public', 'auth', 'extensions', 'pg_temp'"))
+  }
+
+  @Test
+  fun phase09a_platform_legal_reviewer_requires_server_trusted_web_metadata_and_mfa() {
+    val migration = resolveRepoFile("supabase/migrations/20261231_phase09a_trusted_web_legal_reviewer.sql").readText()
+    assertTrue(migration.contains("auth.jwt() -> 'app_metadata' ->> 'client_surface'"))
+    assertTrue(migration.contains("auth.jwt() ->> 'aal'"))
+    assertTrue(migration.contains("= 'aal2'"))
+    assertTrue(migration.contains("p.mfa_required = true"))
+    assertTrue(migration.contains("p.mfa_enrolled = true"))
+    assertTrue(migration.contains("p.allowed_surfaces @> ARRAY['WEB_SUPER_ADMIN']::text[]"))
+    assertFalse(migration.contains("auth.jwt() ->> 'client_surface'"))
   }
 
 }
