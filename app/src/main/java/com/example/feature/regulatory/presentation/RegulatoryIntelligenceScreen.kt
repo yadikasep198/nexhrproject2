@@ -55,7 +55,7 @@ import com.example.feature.regulatory.core.domain.VerificationStatus
 @Composable
 fun RegulatoryIntelligenceScreen(
   context: RegulatoryContext,
-  viewModel: RegulatoryViewModel = remember { RegulatoryViewModel() },
+  viewModel: RegulatoryViewModel,
   onBack: (() -> Unit)? = null,
   modifier: Modifier = Modifier,
 ) {
