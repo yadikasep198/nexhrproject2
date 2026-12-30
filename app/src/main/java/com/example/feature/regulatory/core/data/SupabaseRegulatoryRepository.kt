@@ -298,7 +298,7 @@ class SupabaseRegulatoryRepository(
   private fun requireTenant(context: RegulatoryContext): String {
     val tenant = context.tenantId.trim()
     require(tenant.isNotEmpty()) { "Tenant aktif tidak tersedia. Silakan masuk kembali." }
-    require(tenant.matches(Regex("^[0-9a-fA-F-]{36}$"))) { "Identitas tenant tidak valid." }
+    require(tenant.matches(Regex("^[0-9a-fA-F]{8}(-[0-9a-fA-F]{4}){3}-[0-9a-fA-F]{12}$"))) { "Identitas tenant tidak valid." }
     return tenant
   }
 
