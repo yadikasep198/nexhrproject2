@@ -835,7 +835,7 @@ Deno.serve(async (req: Request) => {
         if (!idempotencyKey) {
           return jsonResponse({ error: "idempotency_key is required" }, 400, origin);
         }
-        const { data, error } = await supabase.rpc("rpc_submit_overtime_request", {
+        const { data, error } = await supabase.rpc("rpc_submit_overtime_request_v2", {
           p_tenant_id: tenantId,
           p_work_date: payload.work_date,
           p_planned_start_at: payload.planned_start_at,
@@ -847,6 +847,8 @@ Deno.serve(async (req: Request) => {
           p_project_code: payload.project_code ?? null,
           p_shift_id: payload.shift_id ?? null,
           p_idempotency_key: idempotencyKey,
+          p_work_done: String(payload.work_done ?? ""),
+          p_save_as_draft: Boolean(payload.save_as_draft ?? false),
         });
         if (error) return jsonResponse({ error: error.message }, 400, origin);
         return jsonResponse(data, 200, origin);
