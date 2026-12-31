@@ -30,9 +30,11 @@ import com.example.core.designsystem.components.card.NexCard
 import com.example.core.designsystem.components.navigation.NexSectionHeader
 import com.example.feature.regulatory.core.data.RegulatoryEvidenceFile
 import com.example.feature.regulatory.core.data.RegulatoryEvidenceGateway
+import com.example.feature.regulatory.core.data.RegulatoryEvidenceUploadException
 import com.example.feature.regulatory.core.domain.RegulatoryContext
 import com.example.feature.regulatory.core.domain.RegulatoryPermissions
 import kotlinx.coroutines.launch
+import java.util.UUID
 
 @Composable
 fun RegulatoryEvidencePanel(
@@ -48,6 +50,7 @@ fun RegulatoryEvidencePanel(
   var loading by remember { mutableStateOf(false) }
   var busy by remember { mutableStateOf(false) }
   var message by remember { mutableStateOf<String?>(null) }
+  var pendingEvidenceId by remember(context.tenantId) { mutableStateOf<String?>(null) }
 
   fun refresh() {
     scope.launch {
@@ -88,12 +91,19 @@ fun RegulatoryEvidencePanel(
         } ?: error("File tidak dapat dibaca.")
         val safeName = (uri.lastPathSegment?.substringAfterLast('/') ?: "evidence")
           .replace(Regex("[^A-Za-z0-9._-]"), "_").take(100).ifBlank { "evidence" }
-        gateway.upload(context.tenantId, safeName, mime, bytes)
+        val stableEvidenceId = pendingEvidenceId ?: UUID.randomUUID().toString()
+        gateway.upload(context.tenantId, safeName, mime, bytes, stableEvidenceId)
       }.onSuccess {
+        pendingEvidenceId = null
         message = "Bukti berhasil diunggah dan checksum dihitung oleh server."
         refresh()
-      }.onFailure {
-        message = it.message ?: "Upload bukti gagal."
+      }.onFailure { error ->
+        if (error is RegulatoryEvidenceUploadException && error.retryable) {
+          pendingEvidenceId = error.evidenceId
+          message = "Status upload belum pasti. Pilih ulang FILE YANG SAMA untuk mengulang dengan ID bukti yang sama."
+        } else {
+          message = error.message ?: "Upload bukti gagal."
+        }
       }
       busy = false
     }
@@ -119,6 +129,14 @@ fun RegulatoryEvidencePanel(
           )
         } else {
           Text("Mode baca saja — izin unggah tidak diberikan untuk peran ini.", style = MaterialTheme.typography.labelSmall, color = NexColors.TextMuted)
+        }
+        if (pendingEvidenceId != null) {
+          NexSecondaryButton(
+            "Ulangi Upload (Pilih File yang Sama)",
+            onClick = { if (!busy) picker.launch("*/*") },
+            modifier = Modifier.fillMaxWidth(),
+            enabled = !busy,
+          )
         }
         NexSecondaryButton(
           if (loading) "Memuat..." else "Muat Ulang",
