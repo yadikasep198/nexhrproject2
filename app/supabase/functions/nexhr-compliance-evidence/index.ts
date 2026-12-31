@@ -38,9 +38,6 @@ function detectMime(bytes: Uint8Array): string | null {
       && new TextDecoder().decode(bytes.slice(8,12)) === "WEBP") return "image/webp";
   return null;
 }
-function extension(mime: string): string {
-  return mime === "application/pdf" ? "pdf" : mime === "image/jpeg" ? "jpg" : mime === "image/png" ? "png" : "webp";
-}
 
 async function readBoundedBody(req: Request, maxBytes: number): Promise<Uint8Array> {
   const reader = req.body?.getReader();
