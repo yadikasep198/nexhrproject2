@@ -41,7 +41,7 @@ class RegulatoryEvidenceGateway(
     require(cfg.isConfigured && cfg.isSafePublishableKey) { "Konfigurasi Supabase tidak tersedia." }
     val token = accessTokenProvider()?.trim().orEmpty()
     require(token.isNotEmpty()) { "Sesi berakhir. Silakan masuk kembali." }
-    val query = "select=id,tenant_id,mime_type,size_bytes,checksum_sha256,uploaded_at&tenant_id=eq.${encode(tenantId)}&order=uploaded_at.desc"
+    val query = "select=id,tenant_id,mime_type,size_bytes,checksum_sha256,uploaded_at&tenant_id=eq.${encode(tenantId)}&order=uploaded_at.desc&limit=100"
     val connection = (URL("${cfg.projectUrl.trimEnd('/')}/rest/v1/tenant_compliance_evidence?$query").openConnection() as HttpURLConnection).apply {
       requestMethod = "GET"
       connectTimeout = 15_000
