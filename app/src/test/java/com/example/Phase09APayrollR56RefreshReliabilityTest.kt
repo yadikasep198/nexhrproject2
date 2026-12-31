@@ -15,6 +15,9 @@ class Phase09APayrollR56RefreshReliabilityTest {
     assertTrue(vm.contains("private suspend fun <T> loadSafely"))
     assertTrue(vm.contains("result.exceptionOrNull()"))
     assertTrue(vm.contains("loadErrors = failures"))
+    assertTrue(vm.contains("data class RefreshResults("))
+    assertTrue(vm.contains("coroutineScope {"))
+    assertTrue(vm.contains("async { loadSafely { repository.getDashboardSummary(ctx) } }"))
     assertTrue(vm.contains("loadErrors: List<String> = emptyList()"))
   }
 
