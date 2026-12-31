@@ -103,7 +103,9 @@ import com.example.feature.leave.presentation.LeaveScreen
 import com.example.feature.leave.presentation.LeaveViewModel
 import com.example.feature.manager.presentation.ManagerAppShell
 import com.example.feature.manager.presentation.ManagerViewModel
+import com.example.feature.payroll.core.data.PreviewPayrollRepository
 import com.example.feature.payroll.presentation.PayrollAppShell
+import com.example.feature.payroll.presentation.PayrollUiState
 import com.example.feature.payroll.presentation.PayrollViewModel
 import com.example.feature.profile.presentation.EmployeeProfileScreen
 import com.example.feature.profile.presentation.ProfileViewModel
@@ -591,7 +593,15 @@ private fun NexAuthorizedDashboardShell(
   val supervisorViewModel = remember { SupervisorViewModel() }
   val managerViewModel = remember { ManagerViewModel() }
   val hrViewModel = remember { HrViewModel() }
-  val payrollViewModel = remember { PayrollViewModel() }
+  // Preview repository is instantiated only in non-live development mode.
+  val payrollViewModel =
+    remember(isLiveSupabase) {
+      if (isLiveSupabase) null
+      else PayrollViewModel(
+        repository = PreviewPayrollRepository(),
+        initialContext = PayrollUiState().context,
+      )
+    }
   val tenantViewModel = remember { TenantViewModel() }
 
   val inboxUiState by inboxViewModel.uiState.collectAsStateWithLifecycle()
@@ -766,7 +776,7 @@ private fun NexAuthorizedDashboardShell(
         )
       } else {
         PayrollAppShell(
-          payrollViewModel = payrollViewModel,
+          payrollViewModel = requireNotNull(payrollViewModel) { "Preview payroll VM must not be used in live mode." },
           profileViewModel = profileViewModel,
           nexUiState = uiState,
           onSelectProfileTab = viewModel::setProfileTab,
