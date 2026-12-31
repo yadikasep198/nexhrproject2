@@ -164,6 +164,22 @@ class PayrollViewModel(
 
       _uiState.update { it.copy(isLoading = true, loadErrors = emptyList()) }
 
+      data class RefreshResults(
+        val summary: Result<PayrollDashboardSummary>,
+        val periods: Result<List<PayrollPeriod>>,
+        val runs: Result<List<PayrollRunRecord>>,
+        val batches: Result<List<PaymentBatch>>,
+        val components: Result<List<SalaryComponentDef>>,
+        val profiles: Result<List<EmployeePayrollProfile>>,
+        val thrs: Result<List<ThrRecord>>,
+        val reimbursements: Result<List<ReimbursementClaim>>,
+        val corrections: Result<List<PayrollCorrectionRequest>>,
+        val accounting: Result<List<PayrollAccountingLine>>,
+        val reports: Result<List<PayrollReportDefinition>>,
+        val audit: Result<List<PayrollAuditEntry>>,
+        val regulatory: Result<List<PayrollRegulatoryEntry>>,
+      )
+
       val results = coroutineScope {
         val summary = async { loadSafely { repository.getDashboardSummary(ctx) } }
         val periods = async { loadSafely { repository.getPeriods(ctx) } }
@@ -178,25 +194,35 @@ class PayrollViewModel(
         val reports = async { loadSafely { repository.getReports(ctx) } }
         val audit = async { loadSafely { repository.getAuditEntries(ctx) } }
         val regulatory = async { loadSafely { repository.getRegulatoryEntries(ctx) } }
-        listOf(
-          summary.await(), periods.await(), runs.await(), batches.await(), components.await(),
-          profiles.await(), thrs.await(), reimbursements.await(), corrections.await(),
-          accounting.await(), reports.await(), audit.await(), regulatory.await(),
+        RefreshResults(
+          summary = summary.await(),
+          periods = periods.await(),
+          runs = runs.await(),
+          batches = batches.await(),
+          components = components.await(),
+          profiles = profiles.await(),
+          thrs = thrs.await(),
+          reimbursements = reimbursements.await(),
+          corrections = corrections.await(),
+          accounting = accounting.await(),
+          reports = reports.await(),
+          audit = audit.await(),
+          regulatory = regulatory.await(),
         )
       }
-      val summaryResult = results[0]
-      val periodsResult = results[1]
-      val runsResult = results[2]
-      val batchesResult = results[3]
-      val componentsResult = results[4]
-      val profilesResult = results[5]
-      val thrsResult = results[6]
-      val reimbursementsResult = results[7]
-      val correctionsResult = results[8]
-      val accountingResult = results[9]
-      val reportsResult = results[10]
-      val auditResult = results[11]
-      val regulatoryResult = results[12]
+      val summaryResult = results.summary
+      val periodsResult = results.periods
+      val runsResult = results.runs
+      val batchesResult = results.batches
+      val componentsResult = results.components
+      val profilesResult = results.profiles
+      val thrsResult = results.thrs
+      val reimbursementsResult = results.reimbursements
+      val correctionsResult = results.corrections
+      val accountingResult = results.accounting
+      val reportsResult = results.reports
+      val auditResult = results.audit
+      val regulatoryResult = results.regulatory
 
       val failures = listOf(
         "Ringkasan payroll" to summaryResult,
