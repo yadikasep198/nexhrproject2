@@ -15,6 +15,8 @@ class Phase09APayrollR56RefreshReliabilityTest {
     assertTrue(vm.contains("private suspend fun <T> loadSafely"))
     assertTrue(vm.contains("result.exceptionOrNull()"))
     assertTrue(vm.contains("loadErrors = failures"))
+    assertTrue(vm.contains("gagal dimuat. Periksa koneksi atau hak akses."))
+    assertTrue(!vm.contains("error.message?.take(180)"))
     assertTrue(vm.contains("data class RefreshResults("))
     assertTrue(vm.contains("coroutineScope {"))
     assertTrue(vm.contains("async { loadSafely { repository.getDashboardSummary(ctx) } }"))
@@ -38,6 +40,17 @@ class Phase09APayrollR56RefreshReliabilityTest {
     assertTrue(vm.contains("runs = emptyList()"))
     assertTrue(vm.contains("selectedEmployeeBreakdown = null"))
     assertTrue(vm.contains("Tenant Payroll belum tersedia"))
+  }
+
+
+  @Test
+  fun persona_or_context_change_clears_previous_tenant_bound_payroll_data_immediately() {
+    val vm = source("app/src/main/java/com/example/feature/payroll/presentation/PayrollViewModel.kt")
+    assertTrue(vm.contains("private fun PayrollUiState.clearTenantBoundData()"))
+    assertTrue(vm.contains("it.copy(context = newCtx).clearTenantBoundData()"))
+    assertTrue(vm.contains("it.clearTenantBoundData().copy("))
+    assertTrue(vm.contains("auditEntries = emptyList()"))
+    assertTrue(vm.contains("regulatoryEntries = emptyList()"))
   }
 
   @Test
