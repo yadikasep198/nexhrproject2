@@ -53,10 +53,10 @@ class NexStage1ReadinessTest {
         .map { it.groupValues[1] }
         .toList()
 
-    assertEquals(97, listedSql.size)
+    assertEquals(98, listedSql.size)
     assertEquals(diskSql, listedSql.toSet())
     assertEquals("20261227_inbox_profile_ui01f.sql", listedSql.first())
-    assertEquals("20261231_phase09a_payroll_authorize_before_row_lock.sql", listedSql.last())
+    assertEquals("20261231_phase09a_payroll_period_snapshot_row_lock.sql", listedSql.last())
     assertTrue(runner.contains("ON_ERROR_STOP=1"))
     assertTrue(runner.contains("--single-transaction"))
     assertTrue(runner.contains("CONFIRM_PRODUCTION_MIGRATION"))
@@ -553,6 +553,19 @@ class NexStage1ReadinessTest {
     assertTrue(migration.contains("SELECT * INTO v_run"))
     val runner = resolveRepoFile("supabase/stage1_run_migrations.sh").readText()
     assertTrue(runner.contains("20261231_phase09a_payroll_authorize_before_row_lock.sql"))
+  }
+
+
+  @Test
+  fun phase09a_r34_snapshot_creation_locks_period_before_writing() {
+    val migration = resolveRepoFile("supabase/migrations/20261231_phase09a_payroll_period_snapshot_row_lock.sql").readText()
+    assertTrue(migration.contains("FOR UPDATE"))
+    assertTrue(migration.contains("FOR SHARE"))
+    assertTrue(migration.contains("Payroll period cannot accept payroll snapshots"))
+    assertTrue(migration.contains("p.is_locked=false"))
+    assertTrue(migration.contains("payroll_run then payroll_period"))
+    val runner = resolveRepoFile("supabase/stage1_run_migrations.sh").readText()
+    assertTrue(runner.contains("20261231_phase09a_payroll_period_snapshot_row_lock.sql"))
   }
 
 }
