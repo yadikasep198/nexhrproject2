@@ -4,7 +4,6 @@ import androidx.compose.runtime.Immutable
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.core.model.NexRole
-import com.example.feature.attendance.data.AttendancePreviewSeed
 import com.example.feature.payroll.core.domain.ComponentCategory
 import com.example.feature.payroll.core.domain.EmployeePayrollProfile
 import com.example.feature.payroll.core.domain.PaymentBatch
@@ -38,14 +37,16 @@ data class PayrollUiState(
   val isLoading: Boolean = false,
   val context: PayrollContext =
     PayrollContext(
-      tenantId = AttendancePreviewSeed.TENANT_ID,
-      companyId = "comp-nusantara-01",
-      companyName = "PT Nusantara Digital Grup",
-      actorEmployeeId = "emp-payroll-maya",
-      actorName = "Maya Wijaya",
-      activeRole = NexRole.PAYROLL_ADMIN,
+      tenantId = "",
+      companyId = "",
+      companyName = "",
+      actorEmployeeId = "",
+      actorName = "",
+      activeRole = NexRole.EMPLOYEE,
       persona = PayrollPersona.PAYROLL_ADMIN,
-      permissions = PayrollPermissions.defaultPayrollAdminPermissions,
+      scopedBranchIds = emptySet(),
+      permissions = emptySet(),
+      isCompanyWideScope = false,
     ),
   val summary: PayrollDashboardSummary? = null,
   val periods: List<PayrollPeriod> = emptyList(),
@@ -67,6 +68,7 @@ data class PayrollUiState(
 class PayrollViewModel(
   private val repository: PayrollRepository,
   initialContext: PayrollContext,
+  private val allowPersonaSimulation: Boolean = false,
 ) : ViewModel() {
 
   private val _uiState = MutableStateFlow(PayrollUiState(context = initialContext))
@@ -77,6 +79,7 @@ class PayrollViewModel(
   }
 
   fun applyPersona(persona: PayrollPersona) {
+    if (!allowPersonaSimulation) return
     val newCtx =
       when (persona) {
         PayrollPersona.PAYROLL_ADMIN ->
