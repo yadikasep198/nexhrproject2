@@ -387,7 +387,7 @@ object PayrollCalculationEngine {
       val periodStart = java.time.LocalDate.parse(period.startDateIso)
       val periodEnd = java.time.LocalDate.parse(period.endDateIso)
       val ruleStart = java.time.LocalDate.parse(bpjsRule.effectiveDateIso)
-      val ruleEnd = bpjsRule.endDateIso?.let(java.time.LocalDate::parse)
+      val ruleEnd = bpjsRule.endDateIso?.let { java.time.LocalDate.parse(it) }
       periodStart.isAfter(periodEnd).not() &&
         !ruleStart.isAfter(periodStart) &&
         (ruleEnd == null || !ruleEnd.isBefore(periodEnd))
