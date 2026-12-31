@@ -321,7 +321,7 @@ class NexStage1ReadinessTest {
   fun phase09a_evidence_attachment_uses_atomic_tenant_scoped_rpc_and_existing_rls() {
     val rpcMigration = resolveRepoFile("supabase/migrations/20261231_phase09a_attach_compliance_evidence_rpc.sql").readText()
     val rlsFix = resolveRepoFile("supabase/migrations/20261231_phase09a_attach_compliance_evidence_rls_fix.sql").readText()
-    val evidenceGuard = resolveRepoFile("supabase/migrations/20261231_phase09a_compliance_evidence_guard.sql").readText()
+    val evidenceGuard = resolveRepoFile("supabase/migrations/20261231_phase09a_tenant_compliance_evidence_storage.sql").readText()
     val gateway = resolveRepoFile("src/main/java/com/example/feature/regulatory/core/data/RegulatoryEvidenceGateway.kt").readText()
     val panel = resolveRepoFile("src/main/java/com/example/feature/regulatory/presentation/RegulatoryEvidencePanel.kt").readText()
 
