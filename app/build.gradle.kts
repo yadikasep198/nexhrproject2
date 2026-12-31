@@ -66,10 +66,13 @@ android {
   testOptions {
     unitTests {
       isIncludeAndroidResources = true
-      // Robolectric's default repo1.maven.org endpoint is rate-limited in GitHub-hosted CI.
-      // Use Maven Central's canonical endpoint for Android SDK artifacts.
+      // Robolectric fetches Android SDK jars at test runtime. Maven Central can return
+      // HTTP 429 to GitHub-hosted runners, so use Google's read-only Maven Central mirror.
       all {
-        it.systemProperty("robolectric.dependency.repo.url", "https://repo.maven.apache.org/maven2")
+        it.systemProperty(
+          "robolectric.dependency.repo.url",
+          "https://maven-central.storage-download.googleapis.com/maven2"
+        )
       }
     }
   }
