@@ -143,6 +143,6 @@ class NexPhaseUi05ComposeTest {
     composeTestRule.onNodeWithTag("payroll_profile_context_banner").assertIsDisplayed()
     composeTestRule.onNodeWithTag("pay_switch_employee_btn").performScrollTo().performClick()
     composeTestRule.waitForIdle()
-    composeTestRule.onNodeWithText("Halo, Hendra Pratama").assertIsDisplayed()
+    composeTestRule.onNodeWithTag("emp_open_scheduling_hub_btn").assertIsDisplayed()
   }
 }
