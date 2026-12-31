@@ -31,6 +31,7 @@ class NexPhase10JLaunchReadinessTest {
     val migrationsDir = resolveFile("supabase/migrations")
     val diskFiles = migrationsDir.listFiles { f -> f.extension == "sql" }?.map { it.name }?.toSet().orEmpty()
     assertEquals("All SQL migrations must be accounted for in topological order", diskFiles, orderedFiles.toSet())
+    assertTrue("Assessment FORCE RLS migration must be registered", orderedFiles.contains("20261231_phase09a_assessment_force_rls.sql"))
 
     val createTableRx = Regex("""CREATE\s+TABLE\s+(?:IF\s+NOT\s+EXISTS\s+)?(?:public\.)?(\w+)""", RegexOption.IGNORE_CASE)
     val createFnRx = Regex("""CREATE\s+(?:OR\s+REPLACE\s+)?FUNCTION\s+(?:public\.)?(\w+)\s*\(""", RegexOption.IGNORE_CASE)
