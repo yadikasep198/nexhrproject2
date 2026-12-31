@@ -70,6 +70,25 @@ data class PayrollUiState(
   val loadErrors: List<String> = emptyList(),
 )
 
+private fun PayrollUiState.clearTenantBoundData(): PayrollUiState =
+  copy(
+    summary = null,
+    periods = emptyList(),
+    runs = emptyList(),
+    paymentBatches = emptyList(),
+    components = emptyList(),
+    profiles = emptyList(),
+    thrRecords = emptyList(),
+    reimbursements = emptyList(),
+    corrections = emptyList(),
+    accountingLines = emptyList(),
+    reports = emptyList(),
+    auditEntries = emptyList(),
+    regulatoryEntries = emptyList(),
+    selectedEmployeeBreakdown = null,
+    loadErrors = emptyList(),
+  )
+
 class PayrollViewModel(
   private val repository: PayrollRepository,
   initialContext: PayrollContext,
@@ -113,7 +132,7 @@ class PayrollViewModel(
             permissions = PayrollPermissions.defaultPayrollApproverPermissions,
           )
       }
-    _uiState.update { it.copy(context = newCtx, selectedEmployeeBreakdown = null) }
+    _uiState.update { it.copy(context = newCtx).clearTenantBoundData() }
     refreshAll()
   }
 
@@ -140,22 +159,8 @@ class PayrollViewModel(
     refreshJob = viewModelScope.launch {
       if (ctx.tenantId.isBlank()) {
         _uiState.update {
-          it.copy(
+          it.clearTenantBoundData().copy(
             isLoading = false,
-            summary = null,
-            periods = emptyList(),
-            runs = emptyList(),
-            paymentBatches = emptyList(),
-            components = emptyList(),
-            profiles = emptyList(),
-            thrRecords = emptyList(),
-            reimbursements = emptyList(),
-            corrections = emptyList(),
-            accountingLines = emptyList(),
-            reports = emptyList(),
-            auditEntries = emptyList(),
-            regulatoryEntries = emptyList(),
-            selectedEmployeeBreakdown = null,
             loadErrors = listOf("Tenant Payroll belum tersedia. Data tidak dimuat."),
           )
         }
@@ -240,7 +245,7 @@ class PayrollViewModel(
         "Regulasi payroll" to regulatoryResult,
       ).mapNotNull { (label, result) ->
         result.exceptionOrNull()?.let { error ->
-          "$label: ${error.message?.take(180)?.ifBlank { "gagal dimuat" } ?: "gagal dimuat"}"
+          "$label: gagal dimuat. Periksa koneksi atau hak akses."
         }
       }
 
