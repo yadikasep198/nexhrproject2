@@ -16,6 +16,12 @@ import java.util.concurrent.TimeUnit
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
+class RegulatoryEvidenceUploadException(
+  message: String,
+  val evidenceId: String,
+  val retryable: Boolean,
+) : Exception(message)
+
 data class RegulatoryEvidenceFile(
   val id: String,
   val tenantId: String,
@@ -81,7 +87,7 @@ class RegulatoryEvidenceGateway(
     }
   }
 
-  suspend fun upload(tenantId: String, fileName: String, mimeType: String, bytes: ByteArray): RegulatoryEvidenceFile =
+  suspend fun upload(tenantId: String, fileName: String, mimeType: String, bytes: ByteArray, evidenceId: String): RegulatoryEvidenceFile =
     withContext(Dispatchers.IO) {
       require(bytes.isNotEmpty() && bytes.size <= 10 * 1024 * 1024) { "Ukuran bukti harus 1 byte–10 MiB." }
       require(mimeType in setOf("application/pdf", "image/jpeg", "image/png", "image/webp")) { "Format bukti tidak didukung." }
@@ -91,6 +97,7 @@ class RegulatoryEvidenceGateway(
       require(token.isNotEmpty()) { "Sesi berakhir. Silakan masuk kembali." }
       val body = MultipartBody.Builder().setType(MultipartBody.FORM)
         .addFormDataPart("tenant_id", tenantId)
+        .addFormDataPart("evidence_id", evidenceId)
         .addFormDataPart("file", fileName, bytes.toRequestBody(mimeType.toMediaType()))
         .build()
       val request = Request.Builder()
@@ -101,8 +108,14 @@ class RegulatoryEvidenceGateway(
         .build()
       http.newCall(request).execute().use { response ->
         val raw = response.body?.string().orEmpty()
-        check(response.isSuccessful) {
-          JSONObject(raw).optString("error").ifBlank { "Upload bukti gagal (HTTP ${response.code})." }
+        if (!response.isSuccessful) {
+          val errorJson = runCatching { JSONObject(raw) }.getOrNull()
+          val returnedId = errorJson?.optString("evidence_id")?.takeIf { it.isNotBlank() } ?: evidenceId
+          throw RegulatoryEvidenceUploadException(
+            errorJson?.optString("error").orEmpty().ifBlank { "Upload bukti gagal (HTTP ${response.code})." },
+            returnedId,
+            response.code == 503 || response.code >= 500,
+          )
         }
         val json = JSONObject(raw)
         RegulatoryEvidenceFile(
