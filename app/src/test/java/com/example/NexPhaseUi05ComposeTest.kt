@@ -12,6 +12,7 @@ import com.example.core.designsystem.theme.NexHRTheme
 import com.example.core.model.NexRole
 import com.example.core.navigation.NexAppRoot
 import com.example.feature.employee.presentation.NexViewModel
+import org.junit.Assert.assertFalse
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -28,16 +29,18 @@ class NexPhaseUi05ComposeTest {
   fun payroll_admin_five_tab_flow_explainability_components_reports_and_switch_personas() {
     val nexVm = NexViewModel()
     nexVm.selectPreviewRole(NexRole.PAYROLL_ADMIN)
+    val authVm = createAuthenticatedTestAuthViewModel(
+      role = NexRole.PAYROLL_ADMIN,
+      fullName = "Maya Wijaya",
+      liveSupabaseConfigured = false,
+    )
+    assertFalse(authVm.uiState.value.isLiveSupabaseConfigured)
 
     composeTestRule.setContent {
       NexHRTheme {
         NexAppRoot(
           viewModel = nexVm,
-          authViewModel = createAuthenticatedTestAuthViewModel(
-            role = NexRole.PAYROLL_ADMIN,
-            fullName = "Maya Wijaya",
-            liveSupabaseConfigured = false,
-          ),
+          authViewModel = authVm,
         )
       }
     }
@@ -103,16 +106,18 @@ class NexPhaseUi05ComposeTest {
   fun finance_manager_can_see_approve_button_and_accounting_journal_then_switch_to_employee() {
     val nexVm = NexViewModel()
     nexVm.selectPreviewRole(NexRole.FINANCE)
+    val authVm = createAuthenticatedTestAuthViewModel(
+      role = NexRole.FINANCE,
+      fullName = "Hendra Pratama",
+      liveSupabaseConfigured = false,
+    )
+    assertFalse(authVm.uiState.value.isLiveSupabaseConfigured)
 
     composeTestRule.setContent {
       NexHRTheme {
         NexAppRoot(
           viewModel = nexVm,
-          authViewModel = createAuthenticatedTestAuthViewModel(
-            role = NexRole.FINANCE,
-            fullName = "Hendra Pratama",
-            liveSupabaseConfigured = false,
-          ),
+          authViewModel = authVm,
         )
       }
     }
