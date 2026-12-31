@@ -137,6 +137,7 @@ ORDERED_MIGRATIONS=(
   "20261231_phase09a_payroll_rule_table_least_privilege_scope_fix.sql"
   "20261231_phase09a_payroll_component_versions_force_rls.sql"
   "20261231_phase09a_payroll_component_versions_append_only_immutable.sql"
+  "20261231_phase09a_payroll_input_snapshots_append_only_immutable.sql"
 )
 
 echo "Starting NexHR Stage 1 migration bootstrap for APP_ENVIRONMENT=${APP_ENV}..."
