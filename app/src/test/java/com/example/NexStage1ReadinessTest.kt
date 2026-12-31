@@ -304,4 +304,16 @@ class NexStage1ReadinessTest {
     assertTrue(host.contains("observeTenantChanges(membership.tenantId)"))
   }
 
+  @Test
+  fun phase09a_auth_context_excludes_inactive_expired_memberships_and_inactive_roles() {
+    val migration = resolveRepoFile("supabase/migrations/20261231_phase09a_auth_context_active_membership_guard.sql").readText()
+    assertTrue(migration.contains("m.status = 'ACTIVE'"))
+    assertTrue(migration.contains("m.lifecycle_state = 'ACTIVE'"))
+    assertTrue(migration.contains("m.expires_at IS NULL OR m.expires_at > now()"))
+    assertTrue(migration.contains("r.is_active = true"))
+    assertTrue(migration.contains("t.status NOT IN ('SUSPENDED', 'CLOSED', 'ARCHIVED')"))
+    assertTrue(migration.contains("REVOKE ALL ON FUNCTION public.rpc_resolve_unified_auth_context(uuid, text) FROM PUBLIC, anon"))
+    assertTrue(migration.contains("GRANT EXECUTE ON FUNCTION public.rpc_resolve_unified_auth_context(uuid, text) TO authenticated"))
+  }
+
 }
