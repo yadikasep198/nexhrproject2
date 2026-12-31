@@ -41,6 +41,34 @@ function extension(mime: string): string {
   return mime === "application/pdf" ? "pdf" : mime === "image/jpeg" ? "jpg" : mime === "image/png" ? "png" : "webp";
 }
 
+async function readBoundedBody(req: Request, maxBytes: number): Promise<Uint8Array> {
+  const reader = req.body?.getReader();
+  if (!reader) throw new Error("empty_request_body");
+  const chunks: Uint8Array[] = [];
+  let total = 0;
+  try {
+    while (true) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      total += value.byteLength;
+      if (total > maxBytes) {
+        await reader.cancel("request_too_large");
+        throw new Error("request_too_large");
+      }
+      chunks.push(value);
+    }
+  } finally {
+    reader.releaseLock();
+  }
+  const body = new Uint8Array(total);
+  let offset = 0;
+  for (const chunk of chunks) {
+    body.set(chunk, offset);
+    offset += chunk.byteLength;
+  }
+  return body;
+}
+
 Deno.serve(async (req: Request) => {
   const origin = req.headers.get("origin");
   if (origin && !ORIGINS.includes(origin)) return reply({ error: "Origin is not allowed" }, 403, null);
@@ -58,12 +86,29 @@ Deno.serve(async (req: Request) => {
   const { data: userResult, error: userError } = await userClient.auth.getUser(jwt);
   if (userError || !userResult.user) return reply({ error: "Invalid or expired session" }, 401, origin);
 
-  const declaredLength = Number(req.headers.get("content-length") ?? "0");
-  if (declaredLength > MAX_BYTES + 128 * 1024) {
-    return reply({ error: "Request exceeds the upload size limit" }, 413, origin);
+  const declaredLengthHeader = req.headers.get("content-length");
+  if (declaredLengthHeader !== null) {
+    const declaredLength = Number(declaredLengthHeader);
+    if (!Number.isSafeInteger(declaredLength) || declaredLength < 0) {
+      return reply({ error: "Invalid content length" }, 400, origin);
+    }
+    if (declaredLength > MAX_BYTES + 128 * 1024) {
+      return reply({ error: "Request exceeds the upload size limit" }, 413, origin);
+    }
   }
   let form: FormData;
-  try { form = await req.formData(); } catch { return reply({ error: "Expected multipart form data" }, 400, origin); }
+  try {
+    // Enforce the limit while streaming, not only from the optional Content-Length
+    // header, before multipart parsing can buffer an unbounded request body.
+    const boundedBody = await readBoundedBody(req, MAX_BYTES + 128 * 1024);
+    const boundedRequest = new Request(req.url, { method: "POST", headers: req.headers, body: boundedBody });
+    form = await boundedRequest.formData();
+  } catch (error) {
+    if (error instanceof Error && error.message === "request_too_large") {
+      return reply({ error: "Request exceeds the upload size limit" }, 413, origin);
+    }
+    return reply({ error: "Expected bounded multipart form data" }, 400, origin);
+  }
   const tenantId = String(form.get("tenant_id") ?? "").trim();
   const file = form.get("file");
   if (!validUuid(tenantId) || !(file instanceof File)) return reply({ error: "Valid tenant_id and file are required" }, 400, origin);
