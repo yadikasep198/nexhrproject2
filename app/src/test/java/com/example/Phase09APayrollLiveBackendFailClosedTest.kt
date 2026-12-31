@@ -6,8 +6,11 @@ import org.junit.Test
 
 class Phase09APayrollLiveBackendFailClosedTest {
   private fun source(): String =
-    File("app/src/main/java/com/example/core/navigation/NexAppRoot.kt")
-      .takeIf { it.exists() }?.readText()
+    listOf(
+      File("app/src/main/java/com/example/core/navigation/NexAppRoot.kt"),
+      File("src/main/java/com/example/core/navigation/NexAppRoot.kt"),
+      File("../app/src/main/java/com/example/core/navigation/NexAppRoot.kt"),
+    ).firstOrNull { it.exists() }?.readText()
       ?: error("NexAppRoot.kt not found")
 
   @Test
@@ -38,6 +41,7 @@ class Phase09APayrollLiveBackendFailClosedTest {
     val viewModelFile = listOf(
       File("app/src/main/java/com/example/feature/payroll/presentation/PayrollViewModel.kt"),
       File("src/main/java/com/example/feature/payroll/presentation/PayrollViewModel.kt"),
+      File("../app/src/main/java/com/example/feature/payroll/presentation/PayrollViewModel.kt"),
     ).firstOrNull { it.exists() } ?: error("PayrollViewModel.kt not found")
     val viewModel = viewModelFile.readText()
     assertTrue(root.contains("remember(isLiveSupabase)"))
