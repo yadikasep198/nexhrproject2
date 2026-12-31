@@ -731,7 +731,8 @@ class NexStage1ReadinessTest {
       "tenant_read_departments", "tenant_read_positions",
     ).forEach { assertTrue("Missing removal of bypass policy $it", policyFix.contains(it)) }
     assertTrue(policyFix.contains("rpc_check_tenant_wide_permission"))
-    assertTrue(policyFix.contains("has_department_scope"))
+    assertTrue(policyFix.contains("departments_select_scoped"))
+    assertTrue(policyFix.contains("positions_select_scoped"))
 
     val indexFix = resolveRepoFile("supabase/migrations/20261231_phase09a_remove_duplicate_indexes.sql").readText()
     listOf(
