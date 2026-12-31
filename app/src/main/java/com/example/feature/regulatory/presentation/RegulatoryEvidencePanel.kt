@@ -67,7 +67,7 @@ fun RegulatoryEvidencePanel(
             json.getLong("size_bytes"),
             json.getString("mime_type"),
           )
-          require(record.evidenceId.matches(Regex("^[0-9a-fA-F-]{36}$")))
+          require(record.evidenceId.matches(Regex("^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}$")))
           require(record.checksumSha256.matches(Regex("^[0-9a-f]{64}$")))
           require(record.sizeBytes in 1..(10L * 1024 * 1024))
           require(record.mimeType in setOf("application/pdf", "image/jpeg", "image/png", "image/webp"))
