@@ -14,6 +14,7 @@
 // ============================================================================
 
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
+import { enforceRateLimit } from "./rate_limit.ts";
 
 type ClientSurface = "ANDROID" | "WEB_TENANT" | "WEB_SUPER_ADMIN";
 
@@ -150,21 +151,15 @@ Deno.serve(async (req: Request) => {
     ? createClient(supabaseUrl, serviceRoleKey, { auth: { persistSession: false } })
     : null;
 
-  async function enforceRateLimit(actionName: string, identifier: string, maxAttempts = 10): Promise<boolean> {
-    // Security-sensitive actions fail closed when the server-side limiter is unavailable.
-    if (!adminClient) return false;
-    const key = await sha256Hex(`${actionName}:${clientIp}:${identifier.toLowerCase()}`);
-    const { data, error } = await adminClient.rpc("rpc_check_auth_rate_limit", {
-      p_bucket_key: key,
-      p_action_name: actionName,
-      p_max_attempts: maxAttempts,
-      p_window_seconds: 60,
-      p_block_seconds: 300,
+  const checkRateLimit = (actionName: string, identifier: string, maxAttempts = 10) =>
+    enforceRateLimit({
+      adminClient,
+      actionName,
+      clientIp,
+      identifier,
+      maxAttempts,
+      hashKey: sha256Hex,
     });
-    // A database/RPC error must never disable throttling for public intake or token actions.
-    if (error) return false;
-    return data === true;
-  }
 
   // Public unauthenticated actions (rate-limited, never grant active tenant privileges)
   if (body.action === "readiness_status") {
