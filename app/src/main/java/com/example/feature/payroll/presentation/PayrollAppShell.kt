@@ -131,6 +131,14 @@ fun PayrollAppShell(
     }
   }
 
+  LaunchedEffect(state.loadErrors) {
+    if (state.loadErrors.isNotEmpty()) {
+      snackbarHostState.showSnackbar(
+        state.loadErrors.take(3).joinToString(separator = "\n"),
+      )
+    }
+  }
+
   BackHandler(enabled = currentTab != PayrollBottomNavTab.BERANDA) {
     currentTab = PayrollBottomNavTab.BERANDA
   }
