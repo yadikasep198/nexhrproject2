@@ -754,27 +754,36 @@ private fun NexAuthorizedDashboardShell(
     }
 
     NexDashboardTarget.PAYROLL_DASHBOARD -> {
-      LaunchedEffect(effectiveRole) {
-        payrollViewModel.syncFromRole(effectiveRole)
+      if (isLiveSupabase) {
+        // Fail closed: payroll currently has no authenticated Supabase repository.
+        // Never expose PreviewPayrollRepository data in a live tenant session.
+        NexAccessDeniedScreen(
+          title = "Payroll Live Belum Terintegrasi",
+          reason = "Modul Payroll Android belum memiliki repository Supabase end-to-end. Data pratinjau dan persona simulasi dinonaktifkan pada sesi tenant live untuk mencegah data sintetis tampil sebagai data perusahaan.",
+          canReturnToAuthorizedHome = true,
+          onReturnAuthorizedHome = onClearPendingRoute,
+          onLogout = { onLogout(false) },
+        )
+      } else {
+        PayrollAppShell(
+          payrollViewModel = payrollViewModel,
+          profileViewModel = profileViewModel,
+          nexUiState = uiState,
+          onSelectProfileTab = viewModel::setProfileTab,
+          onOpenProfileSub = viewModel::openProfileSub,
+          onCloseProfileSub = viewModel::closeProfileSub,
+          onSelectRole = guardedSelectRole,
+          onOpenUiStatePicker = { viewModel.openHomeModal(HomeModalDestination.UI_STATE_PICKER) },
+          onOpenServices = viewModel::openHomeModal,
+          onShowEmployeeMessage = viewModel::showMessage,
+          onSwitchToRole = guardedSelectRole,
+          onStartPersonalAttendance = viewModel::startAttendanceVerification,
+          onOpenPersonalAttendanceHistory = openPersonalAttendanceHistory,
+          onApplyAuthorizedContext = guardedApplyAuthorizedContext,
+          onLogout = onLogout,
+          authViewModel = authViewModel,
+        )
       }
-      PayrollAppShell(
-        payrollViewModel = payrollViewModel,
-        profileViewModel = profileViewModel,
-        nexUiState = uiState,
-        onSelectProfileTab = viewModel::setProfileTab,
-        onOpenProfileSub = viewModel::openProfileSub,
-        onCloseProfileSub = viewModel::closeProfileSub,
-        onSelectRole = guardedSelectRole,
-        onOpenUiStatePicker = { viewModel.openHomeModal(HomeModalDestination.UI_STATE_PICKER) },
-        onOpenServices = viewModel::openHomeModal,
-        onShowEmployeeMessage = viewModel::showMessage,
-        onSwitchToRole = guardedSelectRole,
-        onStartPersonalAttendance = viewModel::startAttendanceVerification,
-        onOpenPersonalAttendanceHistory = openPersonalAttendanceHistory,
-        onApplyAuthorizedContext = guardedApplyAuthorizedContext,
-        onLogout = onLogout,
-        authViewModel = authViewModel,
-      )
       SharedShellOverlays(viewModel = viewModel, uiState = uiState)
       return
     }
