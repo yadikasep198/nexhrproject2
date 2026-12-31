@@ -183,7 +183,7 @@ Deno.serve(async (req: Request) => {
     if (!body.legalName || !body.displayName || !body.businessEmail || !body.businessPhone || !body.companyAddress || !body.contactPersonName) {
       return jsonResponse({ error: "Missing required company registration fields" }, 400, corsHeaders);
     }
-    const allowed = await enforceRateLimit("submit_company_registration", body.businessEmail, 5);
+    const allowed = await checkRateLimit("submit_company_registration", body.businessEmail, 5);
     if (!allowed) {
       return jsonResponse({ error: "Too many registration attempts. Please try again later." }, 429, corsHeaders);
     }
@@ -290,7 +290,7 @@ Deno.serve(async (req: Request) => {
       if (!body.rawToken || !userData.user.email) {
         return jsonResponse({ error: "Activation token and verified email are required" }, 400, corsHeaders);
       }
-      const allowed = await enforceRateLimit("activate_owner", userData.user.email, 8);
+      const allowed = await checkRateLimit("activate_owner", userData.user.email, 8);
       if (!allowed) {
         return jsonResponse({ error: "Too many activation attempts" }, 429, corsHeaders);
       }
@@ -343,7 +343,7 @@ Deno.serve(async (req: Request) => {
       if (!body.rawToken || !userData.user.email) {
         return jsonResponse({ error: "Invitation token and verified user email required" }, 400, corsHeaders);
       }
-      const allowed = await enforceRateLimit("accept_invitation", userData.user.email, 8);
+      const allowed = await checkRateLimit("accept_invitation", userData.user.email, 8);
       if (!allowed) {
         return jsonResponse({ error: "Too many invitation acceptance attempts" }, 429, corsHeaders);
       }
