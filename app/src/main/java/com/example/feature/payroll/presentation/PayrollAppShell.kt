@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.rememberScrollState
@@ -76,6 +77,8 @@ import com.example.feature.experience.core.domain.ExperienceRouteTarget
 import com.example.feature.experience.presentation.ExperienceHubScreen
 import com.example.feature.workflow.core.domain.WorkflowContext
 import com.example.feature.workflow.presentation.WorkflowHubScreen
+import com.example.feature.attendance.core.AttendanceActorContext
+import com.example.feature.lnd.ui.LndHubHost
 
 enum class PayrollBottomNavTab(
   val route: String,
@@ -121,6 +124,7 @@ fun PayrollAppShell(
   var showCopilotHub by remember { mutableStateOf(false) }
   var showAnomalyHub by remember { mutableStateOf(false) }
   var showExperienceHub by remember { mutableStateOf(false) }
+  var showLndHub by remember { mutableStateOf(false) }
   var explainabilityEmployeeId by remember { mutableStateOf<String?>(null) }
   val snackbarHostState = remember { SnackbarHostState() }
 
@@ -262,6 +266,12 @@ fun PayrollAppShell(
                     TextButton(onClick = { showAnomalyHub = true }, modifier = Modifier.testTag("pay_open_anomaly_btn")) {
                       Text("Anomali Payroll", color = NexColors.PrimaryDark, fontWeight = FontWeight.SemiBold)
                     }
+                    TextButton(
+                      onClick = { showLndHub = true },
+                      modifier = Modifier.heightIn(min = 48.dp).testTag("pay_open_lnd_hub_btn"),
+                    ) {
+                      Text("Anggaran & L&D", color = NexColors.PrimaryDark, fontWeight = FontWeight.SemiBold)
+                    }
                   }
                 }
               }
@@ -400,6 +410,20 @@ fun PayrollAppShell(
         }
       },
       onBack = { showExperienceHub = false },
+    )
+  }
+  if (showLndHub) {
+    LndHubHost(
+      actor = AttendanceActorContext(
+        authUserId = state.context.actorEmployeeId,
+        tenantId = state.context.tenantId,
+        companyName = state.context.companyName,
+        role = state.context.activeRole,
+        fullName = state.context.actorName,
+        employeeId = state.context.actorEmployeeId,
+      ),
+      accessTokenProvider = authViewModel?.let { vm -> { vm.currentAccessToken() } },
+      onBack = { showLndHub = false },
     )
   }
 }

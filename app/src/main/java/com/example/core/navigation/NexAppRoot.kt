@@ -1,5 +1,7 @@
 package com.example.core.navigation
 
+import androidx.compose.foundation.horizontalScroll
+
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.Crossfade
@@ -565,6 +567,14 @@ private fun NexAuthorizedDashboardShell(
       tenantId = tenantId,
       suspendAccessTokenProvider = { authViewModel.currentAccessToken() },
     )
+    val perfRepo = com.example.feature.performance.NexSharedPerformanceRepositoryRegistry.forTenant(
+      tenantId = tenantId,
+      suspendAccessTokenProvider = { authViewModel.currentAccessToken() },
+    )
+    val lndRepo = com.example.feature.lnd.NexSharedLndRepositoryRegistry.forTenant(
+      tenantId = tenantId,
+      suspendAccessTokenProvider = { authViewModel.currentAccessToken() },
+    )
     launch {
       liveRealtimeClient.connectionState.collect { rtState ->
         balanceRepo.updateRealtimeState(rtState)
@@ -572,6 +582,8 @@ private fun NexAuthorizedDashboardShell(
         calendarRepo.updateRealtimeState(rtState)
         planningRepo.updateRealtimeState(rtState)
         analyticsRepo.updateRealtimeState(rtState)
+        perfRepo.updateRealtimeState(rtState)
+        lndRepo.updateRealtimeState(rtState)
       }
     }
     liveRealtimeClient.observeTenantChanges(tenantId) { authViewModel.currentAccessToken() }.collect { change ->
@@ -617,6 +629,16 @@ private fun NexAuthorizedDashboardShell(
             actor = actorForSync,
           )
           analyticsRepo.onRealtimeEvent(
+            table = change.table,
+            eventKey = tsKey,
+            actor = actorForSync,
+          )
+          perfRepo.onRealtimeEvent(
+            table = change.table,
+            eventKey = tsKey,
+            actor = actorForSync,
+          )
+          lndRepo.onRealtimeEvent(
             table = change.table,
             eventKey = tsKey,
             actor = actorForSync,
@@ -699,6 +721,24 @@ private fun NexAuthorizedDashboardShell(
           actor = actorForSync,
         )
       }
+      if (change.table != SupabaseRealtimeClient.RECONNECT_RESYNC_TABLE &&
+        change.table in SupabaseRealtimeClient.PERFORMANCE_TABLES
+      ) {
+        perfRepo.onRealtimeEvent(
+          table = change.table,
+          eventKey = "${change.table}|${change.event}|${change.commitTimestamp.orEmpty()}",
+          actor = actorForSync,
+        )
+      }
+      if (change.table != SupabaseRealtimeClient.RECONNECT_RESYNC_TABLE &&
+        change.table in SupabaseRealtimeClient.LND_TABLES
+      ) {
+        lndRepo.onRealtimeEvent(
+          table = change.table,
+          eventKey = "${change.table}|${change.event}|${change.commitTimestamp.orEmpty()}",
+          actor = actorForSync,
+        )
+      }
     }
   }
   DisposableEffect(liveRealtimeClient) {
@@ -752,6 +792,8 @@ private fun NexAuthorizedDashboardShell(
   var showEmployeeLeaveHub by remember { mutableStateOf(false) }
   var showEmployeeSchedulingHub by remember { mutableStateOf(false) }
   var showEmployeeCalendarHub by remember { mutableStateOf(false) }
+  var showEmployeePerformanceHub by remember { mutableStateOf(false) }
+  var showEmployeeLndHub by remember { mutableStateOf(false) }
   var showGeofenceVerificationScreen by remember { mutableStateOf(false) }
 
   LaunchedEffect(authorizedSession.sessionId, authorizedSession.activeTenantId, authorizedRole) {
@@ -1140,7 +1182,9 @@ private fun NexAuthorizedDashboardShell(
                 tonalElevation = 0.dp,
               ) {
                 androidx.compose.foundation.layout.Row(
-                  modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
+                  modifier = Modifier
+                    .horizontalScroll(androidx.compose.foundation.rememberScrollState())
+                    .padding(horizontal = 16.dp, vertical = 4.dp),
                 ) {
                   androidx.compose.material3.TextButton(
                     onClick = { showEmployeeSchedulingHub = true },
@@ -1157,6 +1201,24 @@ private fun NexAuthorizedDashboardShell(
                   ) {
                     androidx.compose.material3.Text(
                       "Kalender & Libur",
+                      color = NexColors.PrimaryDark,
+                    )
+                  }
+                  androidx.compose.material3.TextButton(
+                    onClick = { showEmployeePerformanceHub = true },
+                    modifier = Modifier.heightIn(min = 48.dp).testTag("emp_open_performance_hub_btn"),
+                  ) {
+                    androidx.compose.material3.Text(
+                      "Kinerja & KPI",
+                      color = NexColors.PrimaryDark,
+                    )
+                  }
+                  androidx.compose.material3.TextButton(
+                    onClick = { showEmployeeLndHub = true },
+                    modifier = Modifier.heightIn(min = 48.dp).testTag("emp_open_lnd_hub_btn"),
+                  ) {
+                    androidx.compose.material3.Text(
+                      "Pelatihan & L&D",
                       color = NexColors.PrimaryDark,
                     )
                   }
@@ -1330,6 +1392,44 @@ private fun NexAuthorizedDashboardShell(
         ),
       accessTokenProvider = { authViewModel.currentAccessToken() },
       onBack = { showEmployeeCalendarHub = false },
+    )
+  }
+
+  if (showEmployeePerformanceHub) {
+    com.example.feature.performance.ui.PerformanceHubHost(
+      actor =
+        AttendanceActorContext(
+          authUserId = authorizedSession.authUserId.ifBlank { uiState.employee.id },
+          tenantId = uiState.tenant.id,
+          companyName = uiState.tenant.companyName,
+          role = NexRole.EMPLOYEE,
+          fullName = uiState.employee.fullName,
+          employeeId = uiState.employee.id,
+          employeeNumber = uiState.employee.nip,
+          departmentId = uiState.employee.department,
+          branchId = uiState.tenant.branchName,
+        ),
+      accessTokenProvider = { authViewModel.currentAccessToken() },
+      onBack = { showEmployeePerformanceHub = false },
+    )
+  }
+
+  if (showEmployeeLndHub) {
+    com.example.feature.lnd.ui.LndHubHost(
+      actor =
+        AttendanceActorContext(
+          authUserId = authorizedSession.authUserId.ifBlank { uiState.employee.id },
+          tenantId = uiState.tenant.id,
+          companyName = uiState.tenant.companyName,
+          role = NexRole.EMPLOYEE,
+          fullName = uiState.employee.fullName,
+          employeeId = uiState.employee.id,
+          employeeNumber = uiState.employee.nip,
+          departmentId = uiState.employee.department,
+          branchId = uiState.tenant.branchName,
+        ),
+      accessTokenProvider = { authViewModel.currentAccessToken() },
+      onBack = { showEmployeeLndHub = false },
     )
   }
 

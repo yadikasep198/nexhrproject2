@@ -139,6 +139,8 @@ fun ManagerAppShell(
   var showCalendarHub by remember { mutableStateOf(false) }
   var showPlanningHub by remember { mutableStateOf(false) }
   var showAnalyticsHub by remember { mutableStateOf(false) }
+  var showPerformanceHub by remember { mutableStateOf(false) }
+  var showLndHub by remember { mutableStateOf(false) }
   val snackbarHostState = remember { SnackbarHostState() }
 
   LaunchedEffect(state.feedbackMessage) {
@@ -395,6 +397,18 @@ fun ManagerAppShell(
                         ) {
                           Text("Analitik & Laporan", color = NexColors.PrimaryDark, fontWeight = FontWeight.SemiBold)
                         }
+                        TextButton(
+                          onClick = { showPerformanceHub = true },
+                          modifier = Modifier.heightIn(min = 48.dp).testTag("mgr_open_performance_hub_btn"),
+                        ) {
+                          Text("Kinerja & KPI", color = NexColors.PrimaryDark, fontWeight = FontWeight.SemiBold)
+                        }
+                        TextButton(
+                          onClick = { showLndHub = true },
+                          modifier = Modifier.heightIn(min = 48.dp).testTag("mgr_open_lnd_hub_btn"),
+                        ) {
+                          Text("Pelatihan & L&D", color = NexColors.PrimaryDark, fontWeight = FontWeight.SemiBold)
+                        }
                       }
                     }
                   }
@@ -618,6 +632,38 @@ fun ManagerAppShell(
         ),
       accessTokenProvider = authViewModel?.let { vm -> { vm.currentAccessToken() } },
       onBack = { showAnalyticsHub = false },
+    )
+  }
+  if (showPerformanceHub) {
+    com.example.feature.performance.ui.PerformanceHubHost(
+      actor =
+        com.example.feature.attendance.core.AttendanceActorContext(
+          authUserId = state.context.managerEmployeeId,
+          tenantId = state.context.tenantId,
+          companyName = state.context.companyName,
+          role = activeManagerRole,
+          fullName = state.context.managerName,
+          employeeId = state.context.managerEmployeeId,
+          departmentId = state.context.departmentId,
+        ),
+      accessTokenProvider = authViewModel?.let { vm -> { vm.currentAccessToken() } },
+      onBack = { showPerformanceHub = false },
+    )
+  }
+  if (showLndHub) {
+    com.example.feature.lnd.ui.LndHubHost(
+      actor =
+        com.example.feature.attendance.core.AttendanceActorContext(
+          authUserId = state.context.managerEmployeeId,
+          tenantId = state.context.tenantId,
+          companyName = state.context.companyName,
+          role = activeManagerRole,
+          fullName = state.context.managerName,
+          employeeId = state.context.managerEmployeeId,
+          departmentId = state.context.departmentId,
+        ),
+      accessTokenProvider = authViewModel?.let { vm -> { vm.currentAccessToken() } },
+      onBack = { showLndHub = false },
     )
   }
 }

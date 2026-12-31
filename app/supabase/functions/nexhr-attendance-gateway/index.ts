@@ -2109,6 +2109,566 @@ Deno.serve(async (req: Request) => {
         if (error) return jsonResponse({ error: error.message }, 403, origin);
         return jsonResponse(data, 200, origin);
       }
+      // ── Phase 03G: Employee Performance & KPI Management Engine ─────────────
+      case "perf_bootstrap": {
+        const cycleId = payload.cycle_id ? String(payload.cycle_id).trim() : null;
+        if (cycleId && !isUuid(cycleId)) {
+          return jsonResponse({ error: "cycle_id must be a valid UUID" }, 400, origin);
+        }
+        const { data, error } = await supabase.rpc("rpc_get_performance_bootstrap_v1", {
+          p_tenant_id: tenantId,
+          p_cycle_id: cycleId,
+        });
+        if (error) return jsonResponse({ error: error.message }, 403, origin);
+        return jsonResponse(data, 200, origin);
+      }
+      case "perf_upsert_settings": {
+        const scaleMax = Math.min(Math.max(Number(payload.scoring_scale_max ?? 5.0), 1.0), 100.0);
+        const { data, error } = await supabase.rpc("rpc_upsert_performance_settings_v1", {
+          p_tenant_id: tenantId,
+          p_enforce_kpi_weight_100: Boolean(payload.enforce_kpi_weight_100 ?? true),
+          p_scoring_scale_max: scaleMax,
+          p_peer_feedback_enabled: Boolean(payload.peer_feedback_enabled ?? false),
+          p_require_self_before_manager: Boolean(payload.require_self_before_manager ?? true),
+        });
+        if (error) return jsonResponse({ error: error.message }, 400, origin);
+        return jsonResponse(data, 200, origin);
+      }
+      case "perf_upsert_kpi": {
+        const cycleId = payload.cycle_id ? String(payload.cycle_id).trim() : null;
+        const assignEmpId = payload.assign_employee_id ? String(payload.assign_employee_id).trim() : null;
+        if ((cycleId && !isUuid(cycleId)) || (assignEmpId && !isUuid(assignEmpId))) {
+          return jsonResponse({ error: "cycle_id and assign_employee_id must be valid UUIDs" }, 400, origin);
+        }
+        const kpiCode = String(payload.kpi_code ?? "").trim();
+        const title = String(payload.title ?? "").trim();
+        if (!kpiCode || !title) {
+          return jsonResponse({ error: "kpi_code and title are required" }, 400, origin);
+        }
+        const weightPct = Math.min(Math.max(Number(payload.weight_pct ?? 20), 0), 100);
+        const targetVal = Number(payload.target_value ?? 100);
+        if (!Number.isFinite(targetVal)) {
+          return jsonResponse({ error: "target_value must be finite" }, 400, origin);
+        }
+        const { data, error } = await supabase.rpc("rpc_upsert_kpi_v1", {
+          p_tenant_id: tenantId,
+          p_kpi_code: kpiCode,
+          p_title: title,
+          p_category: String(payload.category ?? "OPERATIONAL").trim().toUpperCase(),
+          p_description: String(payload.description ?? ""),
+          p_measurement_unit: String(payload.measurement_unit ?? "%").trim() || "%",
+          p_measurement_method: String(payload.measurement_method ?? "HIGHER_IS_BETTER").trim().toUpperCase(),
+          p_formula_expression: String(payload.formula_expression ?? "ACTUAL_DIV_TARGET").trim().toUpperCase(),
+          p_weight_pct: weightPct,
+          p_target_value: targetVal,
+          p_cycle_id: cycleId,
+          p_assign_employee_id: assignEmpId,
+          p_archive: Boolean(payload.archive ?? false),
+        });
+        if (error) return jsonResponse({ error: error.message }, 400, origin);
+        return jsonResponse(data, 200, origin);
+      }
+      case "perf_record_kpi_measurement": {
+        const assignId = String(payload.kpi_assignment_id ?? "").trim();
+        const actualVal = Number(payload.actual_value);
+        if (!isUuid(assignId) || !Number.isFinite(actualVal)) {
+          return jsonResponse({ error: "kpi_assignment_id (UUID) and finite actual_value are required" }, 400, origin);
+        }
+        const { data, error } = await supabase.rpc("rpc_record_kpi_measurement_v1", {
+          p_tenant_id: tenantId,
+          p_kpi_assignment_id: assignId,
+          p_actual_value: actualVal,
+          p_evidence_storage_path: payload.evidence_storage_path ? String(payload.evidence_storage_path).trim() : null,
+        });
+        if (error) return jsonResponse({ error: error.message }, 400, origin);
+        return jsonResponse(data, 200, origin);
+      }
+      case "perf_upsert_goal": {
+        const cycleId = payload.cycle_id ? String(payload.cycle_id).trim() : null;
+        const ownerEmpId = payload.owner_employee_id ? String(payload.owner_employee_id).trim() : null;
+        const deadline = payload.time_bound_deadline ? String(payload.time_bound_deadline).trim() : null;
+        if ((cycleId && !isUuid(cycleId)) || (ownerEmpId && !isUuid(ownerEmpId))) {
+          return jsonResponse({ error: "cycle_id and owner_employee_id must be valid UUIDs" }, 400, origin);
+        }
+        if (deadline && !isIsoDate(deadline)) {
+          return jsonResponse({ error: "time_bound_deadline must be YYYY-MM-DD" }, 400, origin);
+        }
+        const { data, error } = await supabase.rpc("rpc_upsert_goal_v1", {
+          p_tenant_id: tenantId,
+          p_cycle_id: cycleId,
+          p_goal_level: String(payload.goal_level ?? "INDIVIDUAL").trim().toUpperCase(),
+          p_title: String(payload.title ?? "").trim(),
+          p_specific_desc: String(payload.specific_desc ?? ""),
+          p_measurable_metric: String(payload.measurable_metric ?? ""),
+          p_achievable_plan: String(payload.achievable_plan ?? ""),
+          p_relevant_alignment: String(payload.relevant_alignment ?? ""),
+          p_time_bound_deadline: deadline,
+          p_weight_pct: Math.min(Math.max(Number(payload.weight_pct ?? 25), 0), 100),
+          p_target_value: Math.max(1, Number(payload.target_value ?? 100)),
+          p_owner_employee_id: ownerEmpId,
+        });
+        if (error) return jsonResponse({ error: error.message }, 400, origin);
+        return jsonResponse(data, 200, origin);
+      }
+      case "perf_update_goal_progress": {
+        const goalId = String(payload.goal_id ?? "").trim();
+        if (!isUuid(goalId)) {
+          return jsonResponse({ error: "goal_id must be a valid UUID" }, 400, origin);
+        }
+        const { data, error } = await supabase.rpc("rpc_update_goal_progress_v1", {
+          p_tenant_id: tenantId,
+          p_goal_id: goalId,
+          p_new_value: Number(payload.new_value ?? 0),
+          p_note: String(payload.note ?? ""),
+          p_approve_status: payload.approve_status ? String(payload.approve_status).trim().toUpperCase() : null,
+        });
+        if (error) return jsonResponse({ error: error.message }, 400, origin);
+        return jsonResponse(data, 200, origin);
+      }
+      case "perf_manage_cycle": {
+        const cycleId = payload.cycle_id ? String(payload.cycle_id).trim() : null;
+        const pStart = payload.period_start ? String(payload.period_start).trim() : null;
+        const pEnd = payload.period_end ? String(payload.period_end).trim() : null;
+        if ((cycleId && !isUuid(cycleId)) || (pStart && !isIsoDate(pStart)) || (pEnd && !isIsoDate(pEnd))) {
+          return jsonResponse({ error: "Invalid cycle UUID or YYYY-MM-DD period dates" }, 400, origin);
+        }
+        const { data, error } = await supabase.rpc("rpc_manage_performance_cycle_v1", {
+          p_tenant_id: tenantId,
+          p_operation: String(payload.operation ?? "").trim().toUpperCase(),
+          p_cycle_id: cycleId,
+          p_cycle_code: payload.cycle_code ? String(payload.cycle_code).trim() : null,
+          p_title: payload.title ? String(payload.title).trim() : null,
+          p_cycle_type: String(payload.cycle_type ?? "ANNUAL").trim().toUpperCase(),
+          p_period_start: pStart,
+          p_period_end: pEnd,
+          p_reason: String(payload.reason ?? ""),
+        });
+        if (error) return jsonResponse({ error: error.message }, 400, origin);
+        return jsonResponse(data, 200, origin);
+      }
+      case "perf_submit_self_assessment": {
+        const cycleId = String(payload.cycle_id ?? "").trim();
+        if (!isUuid(cycleId)) {
+          return jsonResponse({ error: "cycle_id must be a valid UUID" }, 400, origin);
+        }
+        const { data, error } = await supabase.rpc("rpc_submit_self_assessment_v1", {
+          p_tenant_id: tenantId,
+          p_cycle_id: cycleId,
+          p_comments: String(payload.comments ?? ""),
+          p_submit: Boolean(payload.submit ?? false),
+          p_evidence_paths: Array.isArray(payload.evidence_paths) ? payload.evidence_paths.map(String) : [],
+          p_competency_ratings: Array.isArray(payload.competency_ratings) ? payload.competency_ratings : [],
+        });
+        if (error) return jsonResponse({ error: error.message }, 400, origin);
+        return jsonResponse(data, 200, origin);
+      }
+      case "perf_submit_manager_assessment": {
+        const cycleId = String(payload.cycle_id ?? "").trim();
+        const empId = String(payload.employee_id ?? "").trim();
+        if (!isUuid(cycleId) || !isUuid(empId)) {
+          return jsonResponse({ error: "cycle_id and employee_id must be valid UUIDs" }, 400, origin);
+        }
+        const { data, error } = await supabase.rpc("rpc_submit_manager_assessment_v1", {
+          p_tenant_id: tenantId,
+          p_cycle_id: cycleId,
+          p_employee_id: empId,
+          p_manager_comments: String(payload.manager_comments ?? ""),
+          p_competency_ratings: Array.isArray(payload.competency_ratings) ? payload.competency_ratings : [],
+          p_submit: Boolean(payload.submit ?? true),
+        });
+        if (error) return jsonResponse({ error: error.message }, 403, origin);
+        return jsonResponse(data, 200, origin);
+      }
+      case "perf_calibrate_and_finalize": {
+        const cycleId = String(payload.cycle_id ?? "").trim();
+        const empId = String(payload.employee_id ?? "").trim();
+        const calibratedScore = Number(payload.calibrated_score);
+        if (!isUuid(cycleId) || !isUuid(empId) || !Number.isFinite(calibratedScore)) {
+          return jsonResponse({ error: "cycle_id, employee_id, and finite calibrated_score are required" }, 400, origin);
+        }
+        const { data, error } = await supabase.rpc("rpc_calibrate_and_finalize_v1", {
+          p_tenant_id: tenantId,
+          p_cycle_id: cycleId,
+          p_employee_id: empId,
+          p_calibrated_score: Math.min(Math.max(calibratedScore, 0), 100),
+          p_reason: String(payload.reason ?? ""),
+          p_approve_final: Boolean(payload.approve_final ?? false),
+        });
+        if (error) return jsonResponse({ error: error.message }, 403, origin);
+        return jsonResponse(data, 200, origin);
+      }
+      case "perf_manage_pip": {
+        const empId = payload.employee_id ? String(payload.employee_id).trim() : null;
+        const pipId = payload.pip_id ? String(payload.pip_id).trim() : null;
+        const startD = payload.start_date ? String(payload.start_date).trim() : null;
+        const endD = payload.end_date ? String(payload.end_date).trim() : null;
+        if ((empId && !isUuid(empId)) || (pipId && !isUuid(pipId)) ||
+            (startD && !isIsoDate(startD)) || (endD && !isIsoDate(endD))) {
+          return jsonResponse({ error: "Invalid PIP UUID or YYYY-MM-DD date parameters" }, 400, origin);
+        }
+        const { data, error } = await supabase.rpc("rpc_manage_pip_v1", {
+          p_tenant_id: tenantId,
+          p_operation: String(payload.operation ?? "").trim().toUpperCase(),
+          p_employee_id: empId,
+          p_pip_id: pipId,
+          p_reason: String(payload.reason ?? ""),
+          p_start_date: startD,
+          p_end_date: endD,
+          p_objective_title: String(payload.objective_title ?? ""),
+          p_action_title: String(payload.action_title ?? ""),
+        });
+        if (error) return jsonResponse({ error: error.message }, 403, origin);
+        return jsonResponse(data, 200, origin);
+      }
+      case "perf_send_or_ack_feedback": {
+        const recEmpId = payload.recipient_employee_id ? String(payload.recipient_employee_id).trim() : null;
+        const fbId = payload.feedback_id ? String(payload.feedback_id).trim() : null;
+        if ((recEmpId && !isUuid(recEmpId)) || (fbId && !isUuid(fbId))) {
+          return jsonResponse({ error: "recipient_employee_id and feedback_id must be valid UUIDs" }, 400, origin);
+        }
+        const { data, error } = await supabase.rpc("rpc_send_or_ack_feedback_v1", {
+          p_tenant_id: tenantId,
+          p_operation: String(payload.operation ?? "SEND").trim().toUpperCase(),
+          p_recipient_employee_id: recEmpId,
+          p_feedback_type: String(payload.feedback_type ?? "MANAGER").trim().toUpperCase(),
+          p_category: String(payload.category ?? "COACHING").trim().toUpperCase(),
+          p_message: String(payload.message ?? ""),
+          p_feedback_id: fbId,
+          p_ack_note: String(payload.ack_note ?? ""),
+        });
+        if (error) return jsonResponse({ error: error.message }, 400, origin);
+        return jsonResponse(data, 200, origin);
+      }
+      case "perf_upsert_competency": {
+        const compCode = String(payload.competency_code ?? "").trim();
+        const title = String(payload.title ?? "").trim();
+        if (!compCode || !title) {
+          return jsonResponse({ error: "competency_code and title are required" }, 400, origin);
+        }
+        const { data, error } = await supabase.rpc("rpc_upsert_competency_v1", {
+          p_tenant_id: tenantId,
+          p_competency_code: compCode,
+          p_title: title,
+          p_category: String(payload.category ?? "CORE").trim().toUpperCase(),
+          p_definition: String(payload.definition ?? ""),
+          p_rating_scale_max: Math.min(Math.max(Number(payload.rating_scale_max ?? 5), 3), 10),
+        });
+        if (error) return jsonResponse({ error: error.message }, 403, origin);
+        return jsonResponse(data, 200, origin);
+      }
+      case "lnd_bootstrap": {
+        const { data, error } = await supabase.rpc("rpc_lnd_bootstrap_v1", {
+          p_tenant_id: tenantId,
+        });
+        if (error) return jsonResponse({ error: error.message }, 403, origin);
+        return jsonResponse(data, 200, origin);
+      }
+      case "lnd_upsert_settings": {
+        const defaultPassing = Number(payload.default_passing_score ?? 75);
+        const maxRetakes = Number(payload.max_assessment_retakes ?? 2);
+        const scaleMax = Number(payload.scoring_scale_max ?? 100);
+        if (!Number.isFinite(defaultPassing) || !Number.isFinite(maxRetakes) || !Number.isFinite(scaleMax)) {
+          return jsonResponse({ error: "Numeric L&D settings must be finite" }, 400, origin);
+        }
+        const { data, error } = await supabase.rpc("rpc_lnd_upsert_settings_v1", {
+          p_tenant_id: tenantId,
+          p_default_passing_score: Math.min(Math.max(defaultPassing, 0), 100),
+          p_max_assessment_retakes: Math.min(Math.max(Math.trunc(maxRetakes), 0), 10),
+          p_scoring_scale_max: Math.min(Math.max(scaleMax, 10), 1000),
+          p_allow_self_enroll: Boolean(payload.allow_employee_self_enrollment ?? true),
+          p_require_manager_approval: Boolean(payload.require_manager_approval ?? true),
+          p_default_currency: String(payload.default_currency ?? "IDR").trim().toUpperCase(),
+          p_industry_profile: String(payload.industry_compliance_profile ?? "UMUM_INDONESIA").trim().toUpperCase(),
+        });
+        if (error) return jsonResponse({ error: error.message }, 403, origin);
+        return jsonResponse(data, 200, origin);
+      }
+      case "lnd_manage_need": {
+        const needId = payload.need_id ? String(payload.need_id).trim() : null;
+        const empId = payload.employee_id ? String(payload.employee_id).trim() : null;
+        const deptId = payload.department_id ? String(payload.department_id).trim() : null;
+        const catId = payload.catalog_id ? String(payload.catalog_id).trim() : null;
+        const compId = payload.competency_id ? String(payload.competency_id).trim() : null;
+        const ratingId = payload.performance_rating_id ? String(payload.performance_rating_id).trim() : null;
+        if ((needId && !isUuid(needId)) || (empId && !isUuid(empId)) || (deptId && !isUuid(deptId)) ||
+            (catId && !isUuid(catId)) || (compId && !isUuid(compId)) || (ratingId && !isUuid(ratingId))) {
+          return jsonResponse({ error: "Invalid UUID in lnd_manage_need payload" }, 400, origin);
+        }
+        const { data, error } = await supabase.rpc("rpc_lnd_manage_training_need_v1", {
+          p_tenant_id: tenantId,
+          p_operation: String(payload.operation ?? "").trim().toUpperCase(),
+          p_need_id: needId,
+          p_need_code: payload.need_code ? String(payload.need_code).trim() : null,
+          p_source_scope: String(payload.source_scope ?? "EMPLOYEE").trim().toUpperCase(),
+          p_employee_id: empId,
+          p_department_id: deptId,
+          p_catalog_id: catId,
+          p_competency_id: compId,
+          p_performance_rating_id: ratingId,
+          p_title: String(payload.title ?? ""),
+          p_gap_description: String(payload.gap_description ?? ""),
+          p_justification: String(payload.justification ?? ""),
+          p_priority: String(payload.priority ?? "MEDIUM").trim().toUpperCase(),
+          p_is_mandatory: Boolean(payload.is_mandatory_regulation ?? false),
+          p_note: String(payload.note ?? ""),
+        });
+        if (error) return jsonResponse({ error: error.message }, 400, origin);
+        return jsonResponse(data, 200, origin);
+      }
+      case "lnd_upsert_catalog": {
+        const courseCode = String(payload.course_code ?? "").trim();
+        const title = String(payload.title ?? "").trim();
+        const duration = Number(payload.duration_hours ?? 4);
+        if (!courseCode || !title || !Number.isFinite(duration)) {
+          return jsonResponse({ error: "course_code, title, and finite duration_hours are required" }, 400, origin);
+        }
+        const { data, error } = await supabase.rpc("rpc_lnd_upsert_catalog_v1", {
+          p_tenant_id: tenantId,
+          p_course_code: courseCode,
+          p_title: title,
+          p_description: String(payload.description ?? ""),
+          p_category_code: String(payload.category_code ?? "TECHNICAL").trim().toUpperCase(),
+          p_category_name: String(payload.category_name ?? "Teknis & Kompetensi"),
+          p_delivery_type: String(payload.delivery_type ?? "INTERNAL").trim().toUpperCase(),
+          p_training_level: String(payload.training_level ?? "INTERMEDIATE").trim().toUpperCase(),
+          p_duration_hours: Math.max(duration, 0.5),
+          p_trainer_requirements: String(payload.trainer_requirements ?? ""),
+          p_learning_objective: String(payload.learning_objective ?? ""),
+          p_material_title: String(payload.material_title ?? ""),
+          p_material_storage_path: payload.material_storage_path ? String(payload.material_storage_path).trim() : null,
+          p_is_k3_safety: Boolean(payload.is_k3_safety ?? false),
+          p_is_mandatory_compliance: Boolean(payload.is_mandatory_compliance ?? false),
+          p_archive: Boolean(payload.archive ?? false),
+        });
+        if (error) return jsonResponse({ error: error.message }, 403, origin);
+        return jsonResponse(data, 200, origin);
+      }
+      case "lnd_manage_program_schedule": {
+        const progId = payload.program_id ? String(payload.program_id).trim() : null;
+        const catId = payload.catalog_id ? String(payload.catalog_id).trim() : null;
+        const sessionDate = payload.session_date ? String(payload.session_date).trim() : null;
+        const startTime = payload.start_time ? String(payload.start_time).trim() : "09:00";
+        const endTime = payload.end_time ? String(payload.end_time).trim() : "12:00";
+        const isIsoTime = (v: string): boolean => /^\d{2}:\d{2}(:\d{2})?$/.test(v);
+        if ((progId && !isUuid(progId)) || (catId && !isUuid(catId)) ||
+            (sessionDate && !isIsoDate(sessionDate)) || !isIsoTime(startTime) || !isIsoTime(endTime)) {
+          return jsonResponse({ error: "Invalid program/schedule UUID, date, or HH:mm time" }, 400, origin);
+        }
+        const maxCap = Number(payload.max_capacity ?? 25);
+        const { data, error } = await supabase.rpc("rpc_lnd_manage_program_and_schedule_v1", {
+          p_tenant_id: tenantId,
+          p_operation: String(payload.operation ?? "").trim().toUpperCase(),
+          p_program_id: progId,
+          p_catalog_id: catId,
+          p_program_code: payload.program_code ? String(payload.program_code).trim() : null,
+          p_title: String(payload.title ?? ""),
+          p_description: String(payload.description ?? ""),
+          p_delivery_type: String(payload.delivery_type ?? "INTERNAL").trim().toUpperCase(),
+          p_max_capacity: Number.isFinite(maxCap) ? Math.max(Math.trunc(maxCap), 1) : 25,
+          p_instructor_name: String(payload.instructor_name ?? ""),
+          p_location_name: String(payload.location_name ?? "Ruang Pelatihan Utama"),
+          p_location_mode: String(payload.location_mode ?? "ONSITE").trim().toUpperCase(),
+          p_timezone_id: String(payload.timezone_id ?? "Asia/Jakarta").trim(),
+          p_session_date: sessionDate,
+          p_start_time: startTime,
+          p_end_time: endTime,
+          p_online_url: payload.online_meeting_url ? String(payload.online_meeting_url).trim() : null,
+          p_reason: String(payload.reason ?? ""),
+        });
+        if (error) return jsonResponse({ error: error.message }, 400, origin);
+        return jsonResponse(data, 200, origin);
+      }
+      case "lnd_manage_enrollment": {
+        const progId = payload.program_id ? String(payload.program_id).trim() : null;
+        const empId = payload.employee_id ? String(payload.employee_id).trim() : null;
+        const enrId = payload.enrollment_id ? String(payload.enrollment_id).trim() : null;
+        const needId = payload.need_id ? String(payload.need_id).trim() : null;
+        if ((progId && !isUuid(progId)) || (empId && !isUuid(empId)) || (enrId && !isUuid(enrId)) || (needId && !isUuid(needId))) {
+          return jsonResponse({ error: "Invalid UUID in lnd_manage_enrollment" }, 400, origin);
+        }
+        const { data, error } = await supabase.rpc("rpc_lnd_manage_enrollment_v1", {
+          p_tenant_id: tenantId,
+          p_operation: String(payload.operation ?? "").trim().toUpperCase(),
+          p_program_id: progId,
+          p_employee_id: empId,
+          p_enrollment_id: enrId,
+          p_need_id: needId,
+          p_note: String(payload.note ?? ""),
+        });
+        if (error) return jsonResponse({ error: error.message }, 400, origin);
+        return jsonResponse(data, 200, origin);
+      }
+      case "lnd_record_attendance": {
+        const sessionId = String(payload.session_id ?? "").trim();
+        const empId = String(payload.employee_id ?? "").trim();
+        if (!isUuid(sessionId) || !isUuid(empId)) {
+          return jsonResponse({ error: "session_id and employee_id must be valid UUIDs" }, 400, origin);
+        }
+        const { data, error } = await supabase.rpc("rpc_lnd_record_training_attendance_v1", {
+          p_tenant_id: tenantId,
+          p_session_id: sessionId,
+          p_employee_id: empId,
+          p_attendance_status: String(payload.attendance_status ?? "PRESENT").trim().toUpperCase(),
+          p_notes: String(payload.notes ?? ""),
+          p_trainer_confirm: Boolean(payload.trainer_confirm ?? false),
+          p_hr_verify: Boolean(payload.hr_verify ?? false),
+          p_adjustment_reason: String(payload.adjustment_reason ?? ""),
+        });
+        if (error) return jsonResponse({ error: error.message }, 403, origin);
+        return jsonResponse(data, 200, origin);
+      }
+      case "lnd_manage_assessment": {
+        const progId = payload.program_id ? String(payload.program_id).trim() : null;
+        const assId = payload.assessment_id ? String(payload.assessment_id).trim() : null;
+        const empId = payload.employee_id ? String(payload.employee_id).trim() : null;
+        if ((progId && !isUuid(progId)) || (assId && !isUuid(assId)) || (empId && !isUuid(empId))) {
+          return jsonResponse({ error: "Invalid UUID in lnd_manage_assessment" }, 400, origin);
+        }
+        const practical = payload.practical_score !== undefined && payload.practical_score !== null
+          ? Number(payload.practical_score)
+          : null;
+        if (practical !== null && !Number.isFinite(practical)) {
+          return jsonResponse({ error: "practical_score must be finite" }, 400, origin);
+        }
+        const { data, error } = await supabase.rpc("rpc_lnd_manage_assessment_v1", {
+          p_tenant_id: tenantId,
+          p_operation: String(payload.operation ?? "").trim().toUpperCase(),
+          p_program_id: progId,
+          p_assessment_id: assId,
+          p_employee_id: empId,
+          p_assessment_type: String(payload.assessment_type ?? "POST_TRAINING").trim().toUpperCase(),
+          p_title: String(payload.title ?? ""),
+          p_passing_score: Math.min(Math.max(Number(payload.passing_score ?? 75), 0), 100),
+          p_max_retakes: Math.min(Math.max(Math.trunc(Number(payload.max_retakes ?? 2)), 0), 10),
+          p_answers_json: Array.isArray(payload.answers_json) ? payload.answers_json : [],
+          p_practical_score: practical,
+        });
+        if (error) return jsonResponse({ error: error.message }, 400, origin);
+        return jsonResponse(data, 200, origin);
+      }
+      case "lnd_manage_certification": {
+        const certId = payload.certification_id ? String(payload.certification_id).trim() : null;
+        const empCertId = payload.emp_cert_id ? String(payload.emp_cert_id).trim() : null;
+        const empId = payload.employee_id ? String(payload.employee_id).trim() : null;
+        const issueDate = payload.issue_date ? String(payload.issue_date).trim() : null;
+        const expDate = payload.expiration_date ? String(payload.expiration_date).trim() : null;
+        if ((certId && !isUuid(certId)) || (empCertId && !isUuid(empCertId)) || (empId && !isUuid(empId)) ||
+            (issueDate && !isIsoDate(issueDate)) || (expDate && !isIsoDate(expDate))) {
+          return jsonResponse({ error: "Invalid certification UUID or YYYY-MM-DD date" }, 400, origin);
+        }
+        const validity = payload.validity_months !== undefined && payload.validity_months !== null
+          ? Math.max(Math.trunc(Number(payload.validity_months)), 1)
+          : 24;
+        const { data, error } = await supabase.rpc("rpc_lnd_manage_certification_v1", {
+          p_tenant_id: tenantId,
+          p_operation: String(payload.operation ?? "").trim().toUpperCase(),
+          p_certification_id: certId,
+          p_emp_cert_id: empCertId,
+          p_employee_id: empId,
+          p_cert_code: payload.cert_code ? String(payload.cert_code).trim() : null,
+          p_title: String(payload.title ?? ""),
+          p_origin: String(payload.origin ?? "INTERNAL_COMPANY").trim().toUpperCase(),
+          p_issuer_name: String(payload.issuer_name ?? "Internal Perusahaan"),
+          p_validity_months: validity,
+          p_certificate_number: String(payload.certificate_number ?? ""),
+          p_issue_date: issueDate,
+          p_expiration_date: expDate,
+          p_document_storage_path: payload.document_storage_path ? String(payload.document_storage_path).trim() : null,
+          p_is_mandatory: Boolean(payload.is_mandatory ?? false),
+          p_reason: String(payload.reason ?? ""),
+        });
+        if (error) return jsonResponse({ error: error.message }, 400, origin);
+        return jsonResponse(data, 200, origin);
+      }
+      case "lnd_manage_idp": {
+        const idpId = payload.idp_id ? String(payload.idp_id).trim() : null;
+        const empId = payload.employee_id ? String(payload.employee_id).trim() : null;
+        const pStart = payload.period_start ? String(payload.period_start).trim() : null;
+        const pEnd = payload.period_end ? String(payload.period_end).trim() : null;
+        if ((idpId && !isUuid(idpId)) || (empId && !isUuid(empId)) ||
+            (pStart && !isIsoDate(pStart)) || (pEnd && !isIsoDate(pEnd))) {
+          return jsonResponse({ error: "Invalid IDP UUID or YYYY-MM-DD period" }, 400, origin);
+        }
+        const { data, error } = await supabase.rpc("rpc_lnd_manage_idp_v1", {
+          p_tenant_id: tenantId,
+          p_operation: String(payload.operation ?? "").trim().toUpperCase(),
+          p_idp_id: idpId,
+          p_employee_id: empId,
+          p_title: String(payload.title ?? ""),
+          p_period_start: pStart,
+          p_period_end: pEnd,
+          p_objective_title: String(payload.objective_title ?? ""),
+          p_activity_type: String(payload.activity_type ?? "TRAINING").trim().toUpperCase(),
+          p_activity_title: String(payload.activity_title ?? ""),
+          p_mentor_name: payload.mentor_name ? String(payload.mentor_name).trim() : null,
+          p_progress_pct: Math.min(Math.max(Number(payload.progress_pct ?? 0), 0), 100),
+          p_note: String(payload.note ?? ""),
+        });
+        if (error) return jsonResponse({ error: error.message }, 400, origin);
+        return jsonResponse(data, 200, origin);
+      }
+      case "lnd_manage_budget_expense": {
+        const budgetId = payload.budget_id ? String(payload.budget_id).trim() : null;
+        const deptId = payload.department_id ? String(payload.department_id).trim() : null;
+        const progId = payload.program_id ? String(payload.program_id).trim() : null;
+        const expDate = payload.expense_date ? String(payload.expense_date).trim() : null;
+        const amount = Number(payload.amount ?? 0);
+        if ((budgetId && !isUuid(budgetId)) || (deptId && !isUuid(deptId)) || (progId && !isUuid(progId)) ||
+            (expDate && !isIsoDate(expDate)) || !Number.isFinite(amount)) {
+          return jsonResponse({ error: "Invalid budget UUID, date, or amount" }, 400, origin);
+        }
+        const { data, error } = await supabase.rpc("rpc_lnd_manage_budget_and_expense_v1", {
+          p_tenant_id: tenantId,
+          p_operation: String(payload.operation ?? "").trim().toUpperCase(),
+          p_budget_id: budgetId,
+          p_budget_code: payload.budget_code ? String(payload.budget_code).trim() : null,
+          p_title: String(payload.title ?? ""),
+          p_fiscal_year: Math.min(Math.max(Math.trunc(Number(payload.fiscal_year ?? 2026)), 2020), 2100),
+          p_budget_scope: String(payload.budget_scope ?? "ANNUAL_COMPANY").trim().toUpperCase(),
+          p_department_id: deptId,
+          p_program_id: progId,
+          p_currency: String(payload.currency ?? "IDR").trim().toUpperCase(),
+          p_amount: Math.max(amount, 0),
+          p_expense_category: String(payload.expense_category ?? "TRAINER_FEE").trim().toUpperCase(),
+          p_expense_date: expDate,
+          p_source_reference: String(payload.source_reference ?? ""),
+          p_description: String(payload.description ?? ""),
+        });
+        if (error) return jsonResponse({ error: error.message }, 403, origin);
+        return jsonResponse(data, 200, origin);
+      }
+      case "lnd_submit_feedback": {
+        const progId = String(payload.program_id ?? "").trim();
+        if (!isUuid(progId)) {
+          return jsonResponse({ error: "Valid UUID program_id is required" }, 400, origin);
+        }
+        const clampStar = (val: unknown): number => {
+          const n = Math.trunc(Number(val ?? 5));
+          return Number.isFinite(n) ? Math.min(Math.max(n, 1), 5) : 5;
+        };
+        const { data, error } = await supabase.rpc("rpc_lnd_submit_training_feedback_v1", {
+          p_tenant_id: tenantId,
+          p_program_id: progId,
+          p_overall_rating: clampStar(payload.overall_rating),
+          p_trainer_rating: clampStar(payload.trainer_rating),
+          p_relevance_rating: clampStar(payload.material_relevance_rating),
+          p_comments: String(payload.comments ?? ""),
+        });
+        if (error) return jsonResponse({ error: error.message }, 400, origin);
+        return jsonResponse(data, 200, origin);
+      }
+      case "lnd_compute_effectiveness": {
+        const progId = payload.program_id ? String(payload.program_id).trim() : null;
+        if (progId && !isUuid(progId)) {
+          return jsonResponse({ error: "program_id must be a valid UUID" }, 400, origin);
+        }
+        const { data, error } = await supabase.rpc("rpc_lnd_compute_effectiveness_v1", {
+          p_tenant_id: tenantId,
+          p_program_id: progId,
+        });
+        if (error) return jsonResponse({ error: error.message }, 403, origin);
+        return jsonResponse(data, 200, origin);
+      }
       default:
         return jsonResponse({ error: `Unsupported action: ${action}` }, 400, origin);
     }

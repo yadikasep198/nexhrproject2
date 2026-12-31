@@ -82,6 +82,8 @@ class NexPhase10JLaunchReadinessTest {
         "20261231_phase03d_holiday_availability_engine.sql",
         "20261231_phase03e_workforce_planning_engine.sql",
         "20261231_phase03f_workforce_analytics_engine.sql",
+        "20261231_phase03g_performance_kpi_engine.sql",
+        "20261231_phase03h_learning_development_engine.sql",
       )
 
     val migrationsDir = resolveFile("supabase/migrations")
