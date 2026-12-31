@@ -68,6 +68,10 @@ fun buildTestAuthSession(
       linkedEmployeeId = linkedEmployeeId,
       lifecycleState = lifecycleState,
       permissionEpoch = permissionEpoch,
+      // Test sessions must mirror the server-resolved membership permission codes.
+      // Auth now filters role permissions against this authoritative set; leaving it
+      // empty correctly produces a permissionless session and blocks dashboard routing.
+      permissionCodes = Phase01BPermissionCodes.codesForRole(role),
     )
   val permissions =
     Phase01BPermissionCodes.codesForRole(role).mapNotNull { code ->
