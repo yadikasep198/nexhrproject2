@@ -101,6 +101,8 @@ ORDERED_MIGRATIONS=(
   "20261231_phase09a_tenant_wide_write_scope_hardening.sql"
   "20261231_phase09a_scoped_permission_fail_closed.sql"
   "20261231_phase09a_branch_scoped_rpc_authorization_repair.sql"
+  "20261231_phase09a_row_scoped_attendance_leave_overtime_schedule_rls.sql"
+  "20261231_phase09a_schedule_and_audit_row_scope_hardening.sql"
 )
 
 echo "Starting NexHR Stage 1 migration bootstrap for APP_ENVIRONMENT=${APP_ENV}..."

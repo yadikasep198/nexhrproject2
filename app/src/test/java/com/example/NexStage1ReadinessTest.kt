@@ -53,10 +53,10 @@ class NexStage1ReadinessTest {
         .map { it.groupValues[1] }
         .toList()
 
-    assertEquals(76, listedSql.size)
+    assertEquals(78, listedSql.size)
     assertEquals(diskSql, listedSql.toSet())
     assertEquals("20261227_inbox_profile_ui01f.sql", listedSql.first())
-    assertEquals("20261231_phase09a_branch_scoped_rpc_authorization_repair.sql", listedSql.last())
+    assertEquals("20261231_phase09a_schedule_and_audit_row_scope_hardening.sql", listedSql.last())
     assertTrue(runner.contains("ON_ERROR_STOP=1"))
     assertTrue(runner.contains("--single-transaction"))
     assertTrue(runner.contains("CONFIRM_PRODUCTION_MIGRATION"))
@@ -382,6 +382,22 @@ class NexStage1ReadinessTest {
     assertTrue(migration.contains("p_scope_type = ''BRANCH''"))
     assertTrue(migration.contains("p_scope_type = ''DEPARTMENT''"))
     assertTrue(migration.contains("p_scope_type IN (''EMPLOYEE'', ''TEAM'')"))
+  }
+
+  @Test
+  fun scoped_row_policies_bind_employee_branch_and_department_targets() {
+    val migration = resolveRepoFile("supabase/migrations/20261231_phase09a_row_scoped_attendance_leave_overtime_schedule_rls.sql").readText()
+    assertTrue(migration.contains("public.employees e"))
+    assertTrue(migration.contains("schedule_assignments.scope_target_id"))
+    assertFalse(migration.contains("scope_type = ANY (ARRAY['BRANCH'"))
+  }
+
+  @Test
+  fun schedule_exception_and_audit_policies_do_not_grant_blanket_scope_visibility() {
+    val migration = resolveRepoFile("supabase/migrations/20261231_phase09a_schedule_and_audit_row_scope_hardening.sql").readText()
+    assertTrue(migration.contains("schedule_exceptions.employee_id IS NOT NULL"))
+    assertTrue(migration.contains("geofence_versions.work_location_id"))
+    assertTrue(migration.contains("overtime_audit_logs.overtime_request_id"))
   }
 
 }
