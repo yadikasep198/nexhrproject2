@@ -761,7 +761,8 @@ class NexStage1ReadinessTest {
     ).forEach { assertTrue("Missing tenant-wide RPC hardening for $it", migration.contains("'$it'")) }
     assertTrue(migration.contains("public.rpc_check_tenant_wide_permission("))
     assertTrue(migration.contains("v_count <> cardinality(v_targets)"))
-    assertFalse(migration.contains("public.has_tenant_permission("))
+    assertTrue(migration.contains("v_new := replace("))
+    assertEquals(1, Regex(Regex.escape("public.has_tenant_permission(")).findAll(migration).count())
   }
 
   @Test
