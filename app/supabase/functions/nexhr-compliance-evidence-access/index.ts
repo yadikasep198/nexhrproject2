@@ -55,12 +55,9 @@ Deno.serve(async (req: Request) => {
   const permissionCodes = ["regulatory.impact.view_all", "regulatory.impact.manage"];
   let allowed = false;
   for (const permissionCode of permissionCodes) {
-    const { data, error } = await userClient.rpc("rpc_check_tenant_permission_v2", {
+    const { data, error } = await userClient.rpc("rpc_check_tenant_wide_permission", {
       p_tenant_id: tenantId,
       p_permission_code: permissionCode,
-      p_target_branch_id: null,
-      p_target_department_id: null,
-      p_target_employee_id: null,
     });
     if (!error && data === true) { allowed = true; break; }
   }
