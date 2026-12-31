@@ -2,7 +2,7 @@
 set -euo pipefail
 
 # NexHR Stage 1 — Deterministic Supabase Staging Migration Bootstrap
-# Runs all 80 SQL migrations in verified topological dependency order (Phase 10J + Phase 00 + Phase 01 + Phase 01A + Phase 01B + Phase 02A–02F + Smart Geofencing + Phase 03A),
+# Runs all 81 SQL migrations in verified topological dependency order (Phase 10J + Phase 00 + Phase 01 + Phase 01A + Phase 01B + Phase 02A–02F + Smart Geofencing + Phase 03A),
 # records SHA-256 checksums in public.schema_migration_checks, and runs live SQL checks.
 #
 # Usage:
@@ -105,6 +105,7 @@ ORDERED_MIGRATIONS=(
   "20261231_phase09a_schedule_and_audit_row_scope_hardening.sql"
   "20261231_phase09a_employee_work_location_scope_repair.sql"
   "20261231_phase09a_attendance_rpc_employee_scope_repair.sql"
+  "20261231_phase09a_leave_calendar_team_scope_and_tenant_guard.sql"
 )
 
 echo "Starting NexHR Stage 1 migration bootstrap for APP_ENVIRONMENT=${APP_ENV}..."
