@@ -14,6 +14,7 @@
 // ============================================================================
 
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
+import { enforceRateLimit } from "./rate_limit.ts";
 
 type ClientSurface = "ANDROID" | "WEB_TENANT" | "WEB_SUPER_ADMIN";
 
@@ -150,21 +151,15 @@ Deno.serve(async (req: Request) => {
     ? createClient(supabaseUrl, serviceRoleKey, { auth: { persistSession: false } })
     : null;
 
-  async function enforceRateLimit(actionName: string, identifier: string, maxAttempts = 10): Promise<boolean> {
-    // Security-sensitive actions fail closed when the server-side limiter is unavailable.
-    if (!adminClient) return false;
-    const key = await sha256Hex(`${actionName}:${clientIp}:${identifier.toLowerCase()}`);
-    const { data, error } = await adminClient.rpc("rpc_check_auth_rate_limit", {
-      p_bucket_key: key,
-      p_action_name: actionName,
-      p_max_attempts: maxAttempts,
-      p_window_seconds: 60,
-      p_block_seconds: 300,
+  const checkRateLimit = (actionName: string, identifier: string, maxAttempts = 10) =>
+    enforceRateLimit({
+      adminClient,
+      actionName,
+      clientIp,
+      identifier,
+      maxAttempts,
+      hashKey: sha256Hex,
     });
-    // A database/RPC error must never disable throttling for public intake or token actions.
-    if (error) return false;
-    return data === true;
-  }
 
   // Public unauthenticated actions (rate-limited, never grant active tenant privileges)
   if (body.action === "readiness_status") {
@@ -188,7 +183,7 @@ Deno.serve(async (req: Request) => {
     if (!body.legalName || !body.displayName || !body.businessEmail || !body.businessPhone || !body.companyAddress || !body.contactPersonName) {
       return jsonResponse({ error: "Missing required company registration fields" }, 400, corsHeaders);
     }
-    const allowed = await enforceRateLimit("submit_company_registration", body.businessEmail, 5);
+    const allowed = await checkRateLimit("submit_company_registration", body.businessEmail, 5);
     if (!allowed) {
       return jsonResponse({ error: "Too many registration attempts. Please try again later." }, 429, corsHeaders);
     }
@@ -295,7 +290,7 @@ Deno.serve(async (req: Request) => {
       if (!body.rawToken || !userData.user.email) {
         return jsonResponse({ error: "Activation token and verified email are required" }, 400, corsHeaders);
       }
-      const allowed = await enforceRateLimit("activate_owner", userData.user.email, 8);
+      const allowed = await checkRateLimit("activate_owner", userData.user.email, 8);
       if (!allowed) {
         return jsonResponse({ error: "Too many activation attempts" }, 429, corsHeaders);
       }
@@ -348,7 +343,7 @@ Deno.serve(async (req: Request) => {
       if (!body.rawToken || !userData.user.email) {
         return jsonResponse({ error: "Invitation token and verified user email required" }, 400, corsHeaders);
       }
-      const allowed = await enforceRateLimit("accept_invitation", userData.user.email, 8);
+      const allowed = await checkRateLimit("accept_invitation", userData.user.email, 8);
       if (!allowed) {
         return jsonResponse({ error: "Too many invitation acceptance attempts" }, 429, corsHeaders);
       }
