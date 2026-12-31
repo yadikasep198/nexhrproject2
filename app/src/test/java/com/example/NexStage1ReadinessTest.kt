@@ -53,10 +53,10 @@ class NexStage1ReadinessTest {
         .map { it.groupValues[1] }
         .toList()
 
-    assertEquals(108, listedSql.size)
+    assertEquals(109, listedSql.size)
     assertEquals(diskSql, listedSql.toSet())
     assertEquals("20261227_inbox_profile_ui01f.sql", listedSql.first())
-    assertEquals("20261231_phase09a_payroll_rule_trigger_execute_revoke.sql", listedSql.last())
+    assertEquals("20261231_phase09a_payroll_approval_requires_verified_statutory_rules.sql", listedSql.last())
     assertTrue(runner.contains("ON_ERROR_STOP=1"))
     assertTrue(runner.contains("--single-transaction"))
     assertTrue(runner.contains("CONFIRM_PRODUCTION_MIGRATION"))
@@ -696,6 +696,21 @@ class NexStage1ReadinessTest {
     assertTrue(migration.contains("FROM PUBLIC, anon, authenticated"))
     val runner = resolveRepoFile("supabase/stage1_run_migrations.sh").readText()
     assertTrue(runner.contains("20261231_phase09a_payroll_rule_trigger_execute_revoke.sql"))
+  }
+
+
+  @Test
+  fun phase09a_r45_payroll_approval_requires_verified_effective_statutory_rules() {
+    val migration = resolveRepoFile("supabase/migrations/20261231_phase09a_payroll_approval_requires_verified_statutory_rules.sql").readText()
+    assertTrue(migration.contains("guard_payroll_run_production_rules"))
+    assertTrue(migration.contains("is_verified_for_production = true"))
+    assertTrue(migration.contains("verified_date <= CURRENT_DATE"))
+    assertTrue(migration.contains("BPJS rule version is missing, unverified"))
+    assertTrue(migration.contains("PPh 21 rule version is missing, unverified"))
+    assertTrue(migration.contains("BEFORE UPDATE OF status ON public.payroll_runs"))
+    assertTrue(migration.contains("REVOKE ALL ON FUNCTION"))
+    val runner = resolveRepoFile("supabase/stage1_run_migrations.sh").readText()
+    assertTrue(runner.contains("20261231_phase09a_payroll_approval_requires_verified_statutory_rules.sql"))
   }
 
 }
