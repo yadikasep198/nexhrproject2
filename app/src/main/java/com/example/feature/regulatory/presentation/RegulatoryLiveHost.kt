@@ -46,6 +46,7 @@ fun RegulatoryLiveHost(
         actorId = membership.linkedEmployeeId ?: session.authUserId,
         actorName = session.fullName,
         role = membership.role,
+        permissions = membership.permissionCodes.filter { it.startsWith("regulatory.") }.toSet(),
       )
     } else {
       RegulatoryContext(
