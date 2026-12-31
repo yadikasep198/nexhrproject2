@@ -65,6 +65,7 @@ fun RegulatoryLiveHost(
       authViewModel?.currentAccessToken()
     }.collect { change ->
       if (change.table.startsWith("regulatory_")) {
+        repository.invalidateSourcesCache()
         val now = System.currentTimeMillis()
         if (now - lastRefreshAt >= 750L) {
           lastRefreshAt = now
