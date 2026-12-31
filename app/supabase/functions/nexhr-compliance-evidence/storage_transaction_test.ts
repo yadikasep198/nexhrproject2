@@ -1,5 +1,10 @@
 import { assertEquals } from "https://deno.land/std@0.224.0/assert/mod.ts";
-import { persistEvidence } from "./storage_transaction.ts";
+import { evidenceStoragePath, persistEvidence } from "./storage_transaction.ts";
+
+Deno.test("evidence storage key is stable and independent of MIME type", () => {
+  assertEquals(evidenceStoragePath("11111111-1111-4111-8111-111111111111", "22222222-2222-4222-8222-222222222222"),
+    "11111111-1111-4111-8111-111111111111/22222222-2222-4222-8222-222222222222/evidence");
+});
 
 Deno.test("normal upload persists metadata without reconciliation lookups", async () => {
   const calls: string[] = [];
