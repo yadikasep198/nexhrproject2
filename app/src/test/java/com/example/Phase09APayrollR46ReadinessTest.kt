@@ -36,7 +36,7 @@ class Phase09APayrollR46ReadinessTest {
     assertEquals(1, Regex(Regex.escape(migration)).findAll(runner).count())
     val listed = Regex(""""(2026\d+_[^"]+\.sql)"""")
       .findAll(runner).map { it.groupValues[1] }.toList()
-    assertEquals(134, listed.size)
+    assertEquals(137, listed.size)
     assertEquals(134, listed.toSet().size)
     assertEquals("20261231_phase09a_employee_rpc_membership_scope_hardening.sql", listed.last())
   }
