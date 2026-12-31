@@ -53,10 +53,10 @@ class NexStage1ReadinessTest {
         .map { it.groupValues[1] }
         .toList()
 
-    assertEquals(139, listedSql.size)
+    assertEquals(140, listedSql.size)
     assertEquals(diskSql, listedSql.toSet())
     assertEquals("20261227_inbox_profile_ui01f.sql", listedSql.first())
-    assertEquals("20261231_phase09a_employee_rpc_membership_scope_hardening.sql", listedSql.last())
+    assertEquals("20261231_phase09a_assessment_force_rls.sql", listedSql.last())
     assertTrue(listedSql.indexOf("20261231_phase03b_revoke_direct_leave_balance_mutations.sql") > listedSql.indexOf("20261231_phase03b_realtime_and_modify_sync.sql"))
     assertTrue(listedSql.indexOf("20261231_phase03b_leave_balance_view_read_only_hardening.sql") > listedSql.indexOf("20261231_phase03b_revoke_direct_leave_balance_mutations.sql"))
     assertTrue(listedSql.indexOf("20261231_phase03c_existing_schedule_schema_compatibility.sql") < listedSql.indexOf("20261231_phase03c_workforce_scheduling_engine.sql"))
@@ -791,6 +791,16 @@ class NexStage1ReadinessTest {
     assertFalse(migration.contains("public.has_tenant_permission("))
     val runner = resolveRepoFile("supabase/stage1_run_migrations.sh").readText()
     assertTrue(runner.contains("20261231_phase09a_employee_rpc_membership_scope_hardening.sql"))
+  }
+
+  @Test
+  fun phase09a_assessments_force_rls_and_preserve_privileged_service_bypass() {
+    val migration = resolveRepoFile("supabase/migrations/20261231_phase09a_assessment_force_rls.sql").readText()
+    assertTrue(migration.contains("ALTER TABLE public.tenant_compliance_assessments FORCE ROW LEVEL SECURITY"))
+    assertTrue(migration.contains("rolname = 'postgres' AND rolbypassrls"))
+    assertTrue(migration.contains("rolname = 'service_role' AND rolbypassrls"))
+    val runner = resolveRepoFile("supabase/stage1_run_migrations.sh").readText()
+    assertTrue(runner.contains("20261231_phase09a_assessment_force_rls.sql"))
   }
 
 }
