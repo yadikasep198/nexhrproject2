@@ -46,6 +46,7 @@ import com.example.core.designsystem.components.navigation.NexTopBar
 import com.example.core.designsystem.components.overlay.NexBottomSheet
 import com.example.core.designsystem.components.overlay.NexSnackbar
 import com.example.core.designsystem.spacing.NexSpacing
+import com.example.feature.regulatory.core.data.RegulatoryEvidenceGateway
 import com.example.feature.regulatory.core.domain.RegulatoryCategory
 import com.example.feature.regulatory.core.domain.RegulatoryContext
 import com.example.feature.regulatory.core.domain.RegulatoryPermissions
@@ -55,9 +56,10 @@ import com.example.feature.regulatory.core.domain.VerificationStatus
 @Composable
 fun RegulatoryIntelligenceScreen(
   context: RegulatoryContext,
-  viewModel: RegulatoryViewModel = remember { RegulatoryViewModel() },
+  viewModel: RegulatoryViewModel,
   onBack: (() -> Unit)? = null,
   modifier: Modifier = Modifier,
+  evidenceGateway: RegulatoryEvidenceGateway? = null,
 ) {
   LaunchedEffect(context) { viewModel.setContext(context) }
   val state by viewModel.uiState.collectAsStateWithLifecycle()
@@ -104,11 +106,13 @@ fun RegulatoryIntelligenceScreen(
 
       NexTabRow(
         tabs =
-          listOf(
+          listOfNotNull(
             NexTabItem("ringkasan", "Ringkasan"),
             NexTabItem("registri", "Registri", state.sources.size),
             NexTabItem("dampak", "Dampak", state.impacts.size),
             NexTabItem("aksi", "Aksi & AI", state.actions.size),
+            if (state.context.hasPermission(RegulatoryPermissions.IMPACT_VIEW_ALL) ||
+              state.context.hasPermission(RegulatoryPermissions.IMPACT_MANAGE)) NexTabItem("bukti", "Bukti") else null,
             NexTabItem("riwayat", "Riwayat"),
           ),
         selectedTabId = selectedTab,
@@ -261,6 +265,18 @@ fun RegulatoryIntelligenceScreen(
                   if (state.context.hasPermission(RegulatoryPermissions.REVIEW_APPROVE) && !act.isApproved) {
                     NexPrimaryButton("Setujui Internal", { viewModel.approveAction(act.id) }, modifier = Modifier.fillMaxWidth())
                   }
+                }
+              }
+            }
+          }
+
+          "bukti" -> {
+            item {
+              if (evidenceGateway != null) {
+                RegulatoryEvidencePanel(context = state.context, gateway = evidenceGateway)
+              } else {
+                NexCard(contentPadding = PaddingValues(14.dp)) {
+                  Text("Layanan bukti kepatuhan belum tersedia.", style = MaterialTheme.typography.bodySmall, color = NexColors.TextSecondary)
                 }
               }
             }

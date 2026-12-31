@@ -141,11 +141,11 @@ data class PayrollContext(
   val companyName: String,
   val actorEmployeeId: String,
   val actorName: String,
-  val activeRole: NexRole = NexRole.PAYROLL_ADMIN,
+  val activeRole: NexRole = NexRole.EMPLOYEE,
   val persona: PayrollPersona = PayrollPersona.PAYROLL_ADMIN,
-  val scopedBranchIds: Set<String> = setOf("wp-jakarta-hq", "wp-bandung-hub"),
-  val permissions: Set<String> = PayrollPermissions.defaultPayrollAdminPermissions,
-  val isCompanyWideScope: Boolean = true,
+  val scopedBranchIds: Set<String> = emptySet(),
+  val permissions: Set<String> = emptySet(),
+  val isCompanyWideScope: Boolean = false,
   val timezoneLabel: String = "WIB",
 ) {
   fun hasPermission(permission: String): Boolean = permission in permissions

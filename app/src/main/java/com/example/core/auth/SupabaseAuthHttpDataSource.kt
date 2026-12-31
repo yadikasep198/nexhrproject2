@@ -493,6 +493,13 @@ class SupabaseAuthHttpDataSource(
               for (j in 0 until arr.length()) add(arr.optString(j))
             }
           }.filter { it.isNotBlank() }.toSet()
+        // Missing permission_codes intentionally resolves to an empty set (fail closed).
+        val permissionCodes = buildSet {
+          val arr = m.optJSONArray("permission_codes") ?: JSONArray()
+          for (j in 0 until arr.length()) {
+            arr.optString(j).trim().takeIf { it.isNotEmpty() && it != "null" }?.let(::add)
+          }
+        }
         add(
           TenantMembershipRecord(
             membershipId = m.optString("membership_id"),
@@ -507,13 +514,19 @@ class SupabaseAuthHttpDataSource(
             linkedEmployeeId = m.optString("employee_id").takeIf { it.isNotBlank() && it != "null" },
             lifecycleState = parseMembershipLifecycle(rawLifecycle),
             permissionEpoch = m.optInt("permission_epoch", 1),
+            permissionCodes = permissionCodes,
           ),
         )
       }
     }
     val activeTenantId = json.optString("active_tenant_id").takeIf { it.isNotBlank() && it != "null" }
-    val activeMembership =
-      memberships.firstOrNull { it.tenantId == activeTenantId } ?: memberships.firstOrNull()
+    // Never silently fall back to another tenant when the server explicitly selected one.
+    // A stale/unknown active_tenant_id must resolve to no active membership (fail closed).
+    // The server is authoritative: no active tenant means no active membership.
+    // Never auto-select an arbitrary membership on the client.
+    val activeMembership = activeTenantId?.let { selectedTenantId ->
+      memberships.firstOrNull { it.tenantId == selectedTenantId }
+    }
     val roleForPerms = activeMembership?.role ?: NexRole.EMPLOYEE
     return UnifiedAuthSession(
       sessionId = json.optString("session_id").ifBlank { "srv-$userId-$now" },
@@ -525,7 +538,11 @@ class SupabaseAuthHttpDataSource(
       activeTenantId = activeMembership?.tenantId,
       activeMembership = activeMembership,
       availableMemberships = memberships,
-      permissions = IamPermissionCatalog.permissionsForRole(roleForPerms),
+      // Keep the typed Android IAM model, but only retain rules granted by the
+      // server-resolved membership. Module-specific codes (including Regulatory)
+      // remain available on TenantMembershipRecord.permissionCodes.
+      permissions = IamPermissionCatalog.permissionsForRole(roleForPerms)
+        .filter { it.code in activeMembership?.permissionCodes.orEmpty() },
       mfaStatus = if (json.optBoolean("mfa_totp_enabled", false)) MfaConfigStatus.ENROLLMENT_PENDING else MfaConfigStatus.NOT_CONFIGURED,
       mfaRequiredForActiveRole = IamPermissionCatalog.requiresMfaInProduction(roleForPerms),
       permissionEpoch = activeMembership?.permissionEpoch ?: 1,

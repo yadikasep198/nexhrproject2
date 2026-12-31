@@ -109,6 +109,7 @@ import com.example.feature.leave.presentation.LeaveScreen
 import com.example.feature.leave.presentation.LeaveViewModel
 import com.example.feature.manager.presentation.ManagerAppShell
 import com.example.feature.manager.presentation.ManagerViewModel
+import com.example.feature.payroll.core.data.PreviewPayrollRepository
 import com.example.feature.payroll.presentation.PayrollAppShell
 import com.example.feature.payroll.presentation.PayrollViewModel
 import com.example.feature.profile.presentation.EmployeeProfileScreen
@@ -780,7 +781,16 @@ private fun NexAuthorizedDashboardShell(
   val supervisorViewModel = remember { SupervisorViewModel() }
   val managerViewModel = remember { ManagerViewModel() }
   val hrViewModel = remember { HrViewModel() }
-  val payrollViewModel = remember { PayrollViewModel() }
+  // Preview repository is instantiated only in non-live development mode.
+  val payrollViewModel =
+    remember(isLiveSupabase) {
+      if (isLiveSupabase) null
+      else PayrollViewModel(
+        repository = PreviewPayrollRepository(),
+        initialContext = PreviewPayrollRepository.createPreviewContext(),
+        allowPersonaSimulation = true,
+      )
+    }
   val tenantViewModel = remember { TenantViewModel() }
 
   val inboxUiState by inboxViewModel.uiState.collectAsStateWithLifecycle()
@@ -947,27 +957,40 @@ private fun NexAuthorizedDashboardShell(
     }
 
     NexDashboardTarget.PAYROLL_DASHBOARD -> {
-      LaunchedEffect(effectiveRole) {
-        payrollViewModel.syncFromRole(effectiveRole)
+      if (isLiveSupabase) {
+        // Fail closed: payroll currently has no authenticated Supabase repository.
+        // Never expose PreviewPayrollRepository data in a live tenant session.
+        NexAccessDeniedScreen(
+          title = "Payroll Live Belum Terintegrasi",
+          reason = "Modul Payroll Android belum memiliki repository Supabase end-to-end. Data pratinjau dan persona simulasi dinonaktifkan pada sesi tenant live untuk mencegah data sintetis tampil sebagai data perusahaan.",
+          canReturnToAuthorizedHome = true,
+          onReturnAuthorizedHome = onClearPendingRoute,
+          onLogout = { onLogout(false) },
+        )
+      } else {
+        // Keep preview persona context aligned with the authenticated test/development role.
+        LaunchedEffect(effectiveRole) {
+          requireNotNull(payrollViewModel).syncFromRole(effectiveRole)
+        }
+        PayrollAppShell(
+          payrollViewModel = requireNotNull(payrollViewModel) { "Preview payroll VM must not be used in live mode." },
+          profileViewModel = profileViewModel,
+          nexUiState = uiState,
+          onSelectProfileTab = viewModel::setProfileTab,
+          onOpenProfileSub = viewModel::openProfileSub,
+          onCloseProfileSub = viewModel::closeProfileSub,
+          onSelectRole = guardedSelectRole,
+          onOpenUiStatePicker = { viewModel.openHomeModal(HomeModalDestination.UI_STATE_PICKER) },
+          onOpenServices = viewModel::openHomeModal,
+          onShowEmployeeMessage = viewModel::showMessage,
+          onSwitchToRole = guardedSelectRole,
+          onStartPersonalAttendance = viewModel::startAttendanceVerification,
+          onOpenPersonalAttendanceHistory = openPersonalAttendanceHistory,
+          onApplyAuthorizedContext = guardedApplyAuthorizedContext,
+          onLogout = onLogout,
+          authViewModel = authViewModel,
+        )
       }
-      PayrollAppShell(
-        payrollViewModel = payrollViewModel,
-        profileViewModel = profileViewModel,
-        nexUiState = uiState,
-        onSelectProfileTab = viewModel::setProfileTab,
-        onOpenProfileSub = viewModel::openProfileSub,
-        onCloseProfileSub = viewModel::closeProfileSub,
-        onSelectRole = guardedSelectRole,
-        onOpenUiStatePicker = { viewModel.openHomeModal(HomeModalDestination.UI_STATE_PICKER) },
-        onOpenServices = viewModel::openHomeModal,
-        onShowEmployeeMessage = viewModel::showMessage,
-        onSwitchToRole = guardedSelectRole,
-        onStartPersonalAttendance = viewModel::startAttendanceVerification,
-        onOpenPersonalAttendanceHistory = openPersonalAttendanceHistory,
-        onApplyAuthorizedContext = guardedApplyAuthorizedContext,
-        onLogout = onLogout,
-        authViewModel = authViewModel,
-      )
       SharedShellOverlays(viewModel = viewModel, uiState = uiState)
       return
     }

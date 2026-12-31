@@ -96,6 +96,15 @@ class SupabaseRealtimeClient(
     "workforce_planning_events", "workforce_planning_scenarios",
     "workforce_report_definitions", "workforce_report_exports",
     "workforce_report_runs", "working_day_policies",
+    "regulatory_impact_assessments", "regulatory_action_items", "regulatory_review_comments",
+  )
+
+  // Global regulatory catalogue tables have no tenant_id column. RLS still governs
+  // row visibility; these subscriptions intentionally carry no client tenant filter.
+  private val globalTables = listOf(
+    "regulatory_sources", "regulatory_versions", "regulatory_articles",
+    "regulatory_relationships", "regulatory_change_events", "regulatory_analysis",
+    "regulatory_obligations", "regulatory_references", "regulatory_verification_records",
   )
 
   private val activeSockets = ConcurrentHashMap.newKeySet<WebSocket>()
@@ -175,6 +184,14 @@ class SupabaseRealtimeClient(
               .put("schema", "public")
               .put("table", table)
               .put("filter", "tenant_id=eq.$tenantId"),
+          )
+        }
+        globalTables.forEach { table ->
+          subscriptions.put(
+            JSONObject()
+              .put("event", "*")
+              .put("schema", "public")
+              .put("table", table),
           )
         }
         subscriptions.put(

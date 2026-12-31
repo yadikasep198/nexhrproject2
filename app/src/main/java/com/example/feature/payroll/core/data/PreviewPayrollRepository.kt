@@ -18,6 +18,7 @@ import com.example.feature.payroll.core.domain.PayrollDashboardSummary
 import com.example.feature.payroll.core.domain.PayrollFrequency
 import com.example.feature.payroll.core.domain.PayrollPeriod
 import com.example.feature.payroll.core.domain.PayrollPermissions
+import com.example.feature.payroll.core.domain.PayrollPersona
 import com.example.feature.payroll.core.domain.PayrollRegulatoryEntry
 import com.example.feature.payroll.core.domain.PayrollReportDefinition
 import com.example.feature.payroll.core.domain.PayrollRepository
@@ -31,6 +32,7 @@ import com.example.feature.payroll.core.domain.SalaryChangeHistoryEntry
 import com.example.feature.payroll.core.domain.SalaryComponentDef
 import com.example.feature.payroll.core.domain.TaxMethod
 import com.example.feature.payroll.core.domain.ThrRecord
+import com.example.core.model.NexRole
 import java.math.BigDecimal
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -43,6 +45,23 @@ import kotlinx.coroutines.sync.withLock
 class PreviewPayrollRepository(
   private val tenantId: String = AttendancePreviewSeed.TENANT_ID,
 ) : PayrollRepository {
+
+  companion object {
+    /** Explicit synthetic-only context; never used by the live application composition. */
+    fun createPreviewContext(tenantId: String = AttendancePreviewSeed.TENANT_ID): PayrollContext =
+      PayrollContext(
+        tenantId = tenantId,
+        companyId = "comp-nusantara-01",
+        companyName = "PT Nusantara Digital Grup",
+        actorEmployeeId = "emp-payroll-maya",
+        actorName = "Maya Wijaya",
+        activeRole = NexRole.PAYROLL_ADMIN,
+        persona = PayrollPersona.PAYROLL_ADMIN,
+        scopedBranchIds = setOf("wp-jakarta-hq", "wp-bandung-hub"),
+        permissions = PayrollPermissions.defaultPayrollAdminPermissions,
+        isCompanyWideScope = true,
+      )
+  }
 
   private val mutex = Mutex()
   private val decidedRunIds = mutableSetOf<String>()

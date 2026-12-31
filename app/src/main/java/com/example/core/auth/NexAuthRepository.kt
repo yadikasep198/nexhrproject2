@@ -292,7 +292,8 @@ class SupabaseNexAuthRepository(
         activeTenantId = chosen.tenantId,
         activeMembership = chosen,
         availableMemberships = usable,
-        permissions = IamPermissionCatalog.permissionsForRole(chosen.role),
+        permissions = IamPermissionCatalog.permissionsForRole(chosen.role)
+          .filter { it.code in chosen.permissionCodes },
         permissionEpoch = chosen.permissionEpoch,
         mfaRequiredForActiveRole = IamPermissionCatalog.requiresMfaInProduction(chosen.role),
       )

@@ -63,8 +63,7 @@ import com.example.feature.payroll.reports.presentation.PayrollReportsScreen
 import com.example.feature.payroll.runs.presentation.PayrollRunsScreen
 import com.example.feature.profile.presentation.EmployeeProfileScreen
 import com.example.feature.profile.presentation.ProfileViewModel
-import com.example.feature.regulatory.core.domain.RegulatoryContext
-import com.example.feature.regulatory.presentation.RegulatoryIntelligenceScreen
+import com.example.feature.regulatory.presentation.RegulatoryLiveHost
 import com.example.feature.workforce.core.domain.WorkforceContext
 import com.example.feature.workforce.presentation.WorkforceIntelligenceScreen
 import com.example.feature.anomaly.core.domain.AnomalyContext
@@ -133,6 +132,14 @@ fun PayrollAppShell(
     if (msg != null) {
       snackbarHostState.showSnackbar(msg)
       payrollViewModel.clearFeedback()
+    }
+  }
+
+  LaunchedEffect(state.loadErrors) {
+    if (state.loadErrors.isNotEmpty()) {
+      snackbarHostState.showSnackbar(
+        state.loadErrors.take(3).joinToString(separator = "\n"),
+      )
     }
   }
 
@@ -297,15 +304,8 @@ fun PayrollAppShell(
     }
   }
   if (showRegulatoryHub) {
-    RegulatoryIntelligenceScreen(
-      context =
-        RegulatoryContext(
-          tenantId = state.context.tenantId,
-          companyName = state.context.companyName,
-          actorId = state.context.actorEmployeeId,
-          actorName = state.context.actorName,
-          role = state.context.activeRole,
-        ),
+    RegulatoryLiveHost(
+      authViewModel = authViewModel,
       onBack = { showRegulatoryHub = false },
     )
   }

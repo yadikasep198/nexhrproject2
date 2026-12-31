@@ -95,6 +95,7 @@ class UnifiedAuthViewModel(
   private val authRepository: NexAuthRepository? = null,
   private val encryptedSessionStore: EncryptedAuthSessionStore? = null,
   private val startInInitializingState: Boolean = false,
+  private val goTrueContract: GoTrueEndpointContract = SupabaseGoTrueContract.buildContract(),
 ) : ViewModel() {
 
   private val useRemoteRepo: Boolean
@@ -245,7 +246,7 @@ class UnifiedAuthViewModel(
       backendMode = resolvedMode,
       authState = initialAuth,
       directory = dir,
-      goTrueContract = SupabaseGoTrueContract.buildContract(),
+      goTrueContract = goTrueContract,
       emailTemplates = engine.emailTemplateStatuses(dir),
       isLoading = startInInitializingState,
       rememberSession = encryptedSessionStore?.isRememberSessionEnabled() ?: true,
