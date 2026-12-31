@@ -80,7 +80,8 @@ Deno.serve(async (req: Request) => {
 
   const bytes = new Uint8Array(await file.arrayBuffer());
   const actualMime = detectMime(bytes);
-  if (!actualMime || !ALLOWED.has(actualMime) || (file.type && file.type !== actualMime)) {
+  if (!actualMime || !ALLOWED.has(actualMime) ||
+      (file.type && file.type !== "application/octet-stream" && file.type !== actualMime)) {
     return reply({ error: "Unsupported or mismatched file content" }, 415, origin);
   }
 
