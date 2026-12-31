@@ -53,10 +53,10 @@ class NexStage1ReadinessTest {
         .map { it.groupValues[1] }
         .toList()
 
-    assertEquals(105, listedSql.size)
+    assertEquals(106, listedSql.size)
     assertEquals(diskSql, listedSql.toSet())
     assertEquals("20261227_inbox_profile_ui01f.sql", listedSql.first())
-    assertEquals("20261231_phase09a_payroll_tenant_fk_and_rule_version_governance.sql", listedSql.last())
+    assertEquals("20261231_phase09a_payroll_bpjs_rate_guard_matcher_fix.sql", listedSql.last())
     assertTrue(runner.contains("ON_ERROR_STOP=1"))
     assertTrue(runner.contains("--single-transaction"))
     assertTrue(runner.contains("CONFIRM_PRODUCTION_MIGRATION"))
@@ -660,6 +660,17 @@ class NexStage1ReadinessTest {
     assertTrue(migration.contains("SECURITY INVOKER"))
     val runner = resolveRepoFile("supabase/stage1_run_migrations.sh").readText()
     assertTrue(runner.contains("20261231_phase09a_payroll_tenant_fk_and_rule_version_governance.sql"))
+  }
+
+
+  @Test
+  fun phase09a_r42_bpjs_percentage_guard_matches_rate_columns_without_escape_patterns() {
+    val migration = resolveRepoFile("supabase/migrations/20261231_phase09a_payroll_bpjs_rate_guard_matcher_fix.sql").readText()
+    assertTrue(migration.contains("right(key, 4) = '_pct'"))
+    assertTrue(migration.contains("between 0 and 100"))
+    assertTrue(migration.contains("SECURITY INVOKER"))
+    val runner = resolveRepoFile("supabase/stage1_run_migrations.sh").readText()
+    assertTrue(runner.contains("20261231_phase09a_payroll_bpjs_rate_guard_matcher_fix.sql"))
   }
 
 }
