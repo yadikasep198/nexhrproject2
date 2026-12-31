@@ -42,7 +42,7 @@ class NexStage1ReadinessTest {
   }
 
   @Test
-  fun stage1_migration_bootstrap_script_covers_all_74_files_in_exact_order_and_guards_prod() {
+  fun stage1_migration_bootstrap_script_covers_all_registered_migrations_in_exact_order_and_guards_prod() {
     val runner = resolveRepoFile("supabase/stage1_run_migrations.sh").readText()
     val migrationsDir = resolveRepoFile("supabase/migrations")
     val diskSql = migrationsDir.listFiles { f -> f.extension == "sql" }?.map { it.name }?.toSet().orEmpty()
@@ -53,10 +53,10 @@ class NexStage1ReadinessTest {
         .map { it.groupValues[1] }
         .toList()
 
-    assertEquals(117, listedSql.size)
+    assertEquals(119, listedSql.size)
     assertEquals(diskSql, listedSql.toSet())
     assertEquals("20261227_inbox_profile_ui01f.sql", listedSql.first())
-    assertEquals("20261231_phase09a_payroll_correction_requester_scope.sql", listedSql.last())
+    assertEquals("20261231_phase09a_payroll_snapshot_rule_binding_validation_hardening.sql", listedSql.last())
     assertTrue(runner.contains("ON_ERROR_STOP=1"))
     assertTrue(runner.contains("--single-transaction"))
     assertTrue(runner.contains("CONFIRM_PRODUCTION_MIGRATION"))
