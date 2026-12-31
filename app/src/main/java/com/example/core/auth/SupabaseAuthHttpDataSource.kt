@@ -538,7 +538,11 @@ class SupabaseAuthHttpDataSource(
       activeTenantId = activeMembership?.tenantId,
       activeMembership = activeMembership,
       availableMemberships = memberships,
-      permissions = activeMembership?.permissionCodes.orEmpty(),
+      // Keep the typed Android IAM model, but only retain rules granted by the
+      // server-resolved membership. Module-specific codes (including Regulatory)
+      // remain available on TenantMembershipRecord.permissionCodes.
+      permissions = IamPermissionCatalog.permissionsForRole(roleForPerms)
+        .filter { it.code in activeMembership?.permissionCodes.orEmpty() },
       mfaStatus = if (json.optBoolean("mfa_totp_enabled", false)) MfaConfigStatus.ENROLLMENT_PENDING else MfaConfigStatus.NOT_CONFIGURED,
       mfaRequiredForActiveRole = IamPermissionCatalog.requiresMfaInProduction(roleForPerms),
       permissionEpoch = activeMembership?.permissionEpoch ?: 1,
