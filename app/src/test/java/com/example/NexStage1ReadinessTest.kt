@@ -321,6 +321,7 @@ class NexStage1ReadinessTest {
   fun phase09a_evidence_attachment_uses_atomic_tenant_scoped_rpc_and_existing_rls() {
     val rpcMigration = resolveRepoFile("supabase/migrations/20261231_phase09a_attach_compliance_evidence_rpc.sql").readText()
     val rlsFix = resolveRepoFile("supabase/migrations/20261231_phase09a_attach_compliance_evidence_rls_fix.sql").readText()
+    val evidenceGuard = resolveRepoFile("supabase/migrations/20261231_phase09a_compliance_evidence_guard.sql").readText()
     val gateway = resolveRepoFile("src/main/java/com/example/feature/regulatory/core/data/RegulatoryEvidenceGateway.kt").readText()
     val panel = resolveRepoFile("src/main/java/com/example/feature/regulatory/presentation/RegulatoryEvidencePanel.kt").readText()
 
@@ -331,7 +332,8 @@ class NexStage1ReadinessTest {
     assertTrue(rpcMigration.contains("FROM PUBLIC, anon;"))
     assertTrue(rpcMigration.contains("TO authenticated;"))
     assertTrue(rlsFix.contains("SECURITY INVOKER"))
-    assertTrue(rlsFix.contains("trg_guard_tenant_compliance_evidence_references"))
+    assertTrue(rlsFix.contains("assessment trigger validates the live private Storage object"))
+    assertTrue(evidenceGuard.contains("trg_guard_tenant_compliance_evidence_references"))
     assertTrue(gateway.contains("rpc_attach_tenant_compliance_evidence"))
     assertTrue(gateway.contains("listAssessments"))
     assertTrue(panel.contains("gateway.attachEvidence"))
