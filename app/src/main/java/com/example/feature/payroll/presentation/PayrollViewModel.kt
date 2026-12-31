@@ -27,6 +27,8 @@ import com.example.feature.payroll.core.domain.SalaryComponentDef
 import com.example.feature.payroll.core.domain.ThrRecord
 import java.math.BigDecimal
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.async
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -162,19 +164,39 @@ class PayrollViewModel(
 
       _uiState.update { it.copy(isLoading = true, loadErrors = emptyList()) }
 
-      val summaryResult = loadSafely { repository.getDashboardSummary(ctx) }
-      val periodsResult = loadSafely { repository.getPeriods(ctx) }
-      val runsResult = loadSafely { repository.getRuns(ctx) }
-      val batchesResult = loadSafely { repository.getPaymentBatches(ctx) }
-      val componentsResult = loadSafely { repository.getComponents(ctx) }
-      val profilesResult = loadSafely { repository.getProfiles(ctx) }
-      val thrsResult = loadSafely { repository.getThrRecords(ctx) }
-      val reimbursementsResult = loadSafely { repository.getReimbursements(ctx) }
-      val correctionsResult = loadSafely { repository.getCorrections(ctx) }
-      val accountingResult = loadSafely { repository.getAccountingJournal(ctx) }
-      val reportsResult = loadSafely { repository.getReports(ctx) }
-      val auditResult = loadSafely { repository.getAuditEntries(ctx) }
-      val regulatoryResult = loadSafely { repository.getRegulatoryEntries(ctx) }
+      val results = coroutineScope {
+        val summary = async { loadSafely { repository.getDashboardSummary(ctx) } }
+        val periods = async { loadSafely { repository.getPeriods(ctx) } }
+        val runs = async { loadSafely { repository.getRuns(ctx) } }
+        val batches = async { loadSafely { repository.getPaymentBatches(ctx) } }
+        val components = async { loadSafely { repository.getComponents(ctx) } }
+        val profiles = async { loadSafely { repository.getProfiles(ctx) } }
+        val thrs = async { loadSafely { repository.getThrRecords(ctx) } }
+        val reimbursements = async { loadSafely { repository.getReimbursements(ctx) } }
+        val corrections = async { loadSafely { repository.getCorrections(ctx) } }
+        val accounting = async { loadSafely { repository.getAccountingJournal(ctx) } }
+        val reports = async { loadSafely { repository.getReports(ctx) } }
+        val audit = async { loadSafely { repository.getAuditEntries(ctx) } }
+        val regulatory = async { loadSafely { repository.getRegulatoryEntries(ctx) } }
+        listOf(
+          summary.await(), periods.await(), runs.await(), batches.await(), components.await(),
+          profiles.await(), thrs.await(), reimbursements.await(), corrections.await(),
+          accounting.await(), reports.await(), audit.await(), regulatory.await(),
+        )
+      }
+      val summaryResult = results[0]
+      val periodsResult = results[1]
+      val runsResult = results[2]
+      val batchesResult = results[3]
+      val componentsResult = results[4]
+      val profilesResult = results[5]
+      val thrsResult = results[6]
+      val reimbursementsResult = results[7]
+      val correctionsResult = results[8]
+      val accountingResult = results[9]
+      val reportsResult = results[10]
+      val auditResult = results[11]
+      val regulatoryResult = results[12]
 
       val failures = listOf(
         "Ringkasan payroll" to summaryResult,
