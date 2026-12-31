@@ -12,8 +12,11 @@ import org.json.JSONObject
 import java.net.HttpURLConnection
 import java.net.URL
 import java.net.URLEncoder
+import java.util.UUID
+import java.io.IOException
 import java.util.concurrent.TimeUnit
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
 
 data class RegulatoryEvidenceFile(
@@ -89,31 +92,57 @@ class RegulatoryEvidenceGateway(
       require(cfg.isConfigured && cfg.isSafePublishableKey) { "Konfigurasi Supabase tidak tersedia." }
       val token = accessTokenProvider()?.trim().orEmpty()
       require(token.isNotEmpty()) { "Sesi berakhir. Silakan masuk kembali." }
-      val body = MultipartBody.Builder().setType(MultipartBody.FORM)
-        .addFormDataPart("tenant_id", tenantId)
-        .addFormDataPart("file", fileName, bytes.toRequestBody(mimeType.toMediaType()))
-        .build()
-      val request = Request.Builder()
-        .url("${cfg.projectUrl.trimEnd('/')}/functions/v1/nexhr-compliance-evidence")
-        .header("apikey", cfg.publishableAnonKey)
-        .header("Authorization", "Bearer $token")
-        .post(body)
-        .build()
-      http.newCall(request).execute().use { response ->
-        val raw = response.body?.string().orEmpty()
-        check(response.isSuccessful) {
-          JSONObject(raw).optString("error").ifBlank { "Upload bukti gagal (HTTP ${response.code})." }
+      // One logical upload keeps the same UUID across retries so the Edge Function can reconcile
+      // an ambiguous Storage/metadata commit without creating duplicate evidence.
+      val evidenceId = UUID.randomUUID().toString()
+      var lastFailure: Throwable? = null
+      repeat(3) { attempt ->
+        val body = MultipartBody.Builder().setType(MultipartBody.FORM)
+          .addFormDataPart("tenant_id", tenantId)
+          .addFormDataPart("evidence_id", evidenceId)
+          .addFormDataPart("file", fileName, bytes.toRequestBody(mimeType.toMediaType()))
+          .build()
+        val request = Request.Builder()
+          .url("${cfg.projectUrl.trimEnd('/')}/functions/v1/nexhr-compliance-evidence")
+          .header("apikey", cfg.publishableAnonKey)
+          .header("Authorization", "Bearer $token")
+          .post(body)
+          .build()
+        try {
+          http.newCall(request).execute().use { response ->
+            val raw = response.body?.string().orEmpty()
+            if (response.code == 503 && attempt < 2) {
+              val returnedId = runCatching { JSONObject(raw).optString("evidence_id") }.getOrNull()
+              check(returnedId == evidenceId) {
+                "Server tidak mengonfirmasi ID upload yang sama; retry dihentikan demi keamanan."
+              }
+              lastFailure = IOException("Status upload masih direkonsiliasi.")
+            } else {
+              check(response.isSuccessful) {
+                runCatching { JSONObject(raw).optString("error") }.getOrNull().orEmpty()
+                  .ifBlank { "Upload bukti gagal (HTTP ${response.code})." }
+              }
+              val json = JSONObject(raw)
+              val returnedId = json.getString("evidence_id")
+              check(returnedId == evidenceId) { "Server mengembalikan ID bukti yang tidak sesuai." }
+              return@withContext RegulatoryEvidenceFile(
+                id = returnedId,
+                tenantId = json.getString("tenant_id"),
+                mimeType = json.getString("mime_type"),
+                sizeBytes = json.getLong("size_bytes"),
+                checksumSha256 = json.getString("checksum_sha256"),
+                uploadedAt = json.getString("uploaded_at"),
+              )
+            }
+          }
+        } catch (error: IOException) {
+          lastFailure = error
+          if (attempt == 2) throw error
         }
-        val json = JSONObject(raw)
-        RegulatoryEvidenceFile(
-          id = json.getString("evidence_id"),
-          tenantId = json.getString("tenant_id"),
-          mimeType = json.getString("mime_type"),
-          sizeBytes = json.getLong("size_bytes"),
-          checksumSha256 = json.getString("checksum_sha256"),
-          uploadedAt = json.getString("uploaded_at"),
-        )
+        if (attempt < 2) delay(400L * (attempt + 1))
       }
+      throw lastFailure ?: IOException("Upload bukti gagal setelah retry idempoten.")
+
     }
 
   suspend fun signedDownloadUrl(tenantId: String, evidenceId: String): String = withContext(Dispatchers.IO) {
