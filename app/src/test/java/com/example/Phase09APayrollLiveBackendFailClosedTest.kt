@@ -32,4 +32,20 @@ class Phase09APayrollLiveBackendFailClosedTest {
     assertTrue(code.contains("Payroll Live Belum Terintegrasi"))
     assertTrue(code.contains("belum memiliki repository Supabase end-to-end"))
   }
+  @Test
+  fun preview_repository_requires_explicit_non_live_injection() {
+    val root = source()
+    val viewModelFile = listOf(
+      File("app/src/main/java/com/example/feature/payroll/presentation/PayrollViewModel.kt"),
+      File("src/main/java/com/example/feature/payroll/presentation/PayrollViewModel.kt"),
+    ).firstOrNull { it.exists() } ?: error("PayrollViewModel.kt not found")
+    val viewModel = viewModelFile.readText()
+    assertTrue(root.contains("remember(isLiveSupabase)"))
+    assertTrue(root.contains("if (isLiveSupabase) null"))
+    assertTrue(root.contains("repository = PreviewPayrollRepository()"))
+    assertTrue(viewModel.contains("private val repository: PayrollRepository,"))
+    assertTrue(viewModel.contains("initialContext: PayrollContext,"))
+    assertTrue(!viewModel.contains("PayrollRepository = PreviewPayrollRepository()"))
+  }
+
 }
