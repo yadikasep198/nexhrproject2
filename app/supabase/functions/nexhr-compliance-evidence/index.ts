@@ -1,0 +1,118 @@
+// NexHR Phase 09A — tenant-owned compliance evidence upload gateway.
+// JWT is verified by the Supabase Edge runtime and again through auth.getUser().
+// Service-role access is confined to this function, after tenant permission checks.
+
+import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
+
+const URL = Deno.env.get("SUPABASE_URL") ?? "";
+const ANON = Deno.env.get("SUPABASE_ANON_KEY") ?? "";
+const SERVICE = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") ?? "";
+const BUCKET = "tenant-compliance-evidence";
+const MAX_BYTES = 10 * 1024 * 1024;
+const ALLOWED = new Set(["application/pdf", "image/jpeg", "image/png", "image/webp"]);
+const ORIGINS = (Deno.env.get("ALLOWED_CORS_ORIGINS") ?? "")
+  .split(",").map((v) => v.trim()).filter(Boolean);
+
+function headers(origin: string | null): HeadersInit {
+  const allowedOrigin = origin && ORIGINS.includes(origin) ? origin : (ORIGINS[0] ?? "");
+  return {
+    "Access-Control-Allow-Origin": allowedOrigin,
+    "Access-Control-Allow-Headers": "authorization, apikey, x-client-info, content-type",
+    "Access-Control-Allow-Methods": "POST, OPTIONS",
+    "Content-Type": "application/json",
+    "Vary": "Origin",
+  };
+}
+function reply(body: unknown, status: number, origin: string | null): Response {
+  return new Response(JSON.stringify(body), { status, headers: headers(origin) });
+}
+function validUuid(value: string): boolean {
+  return /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(value);
+}
+function detectMime(bytes: Uint8Array): string | null {
+  if (bytes.length >= 5 && new TextDecoder().decode(bytes.slice(0, 5)) === "%PDF-") return "application/pdf";
+  if (bytes.length >= 3 && bytes[0] === 0xff && bytes[1] === 0xd8 && bytes[2] === 0xff) return "image/jpeg";
+  if (bytes.length >= 8 && [137,80,78,71,13,10,26,10].every((v,i) => bytes[i] === v)) return "image/png";
+  if (bytes.length >= 12 && new TextDecoder().decode(bytes.slice(0,4)) === "RIFF"
+      && new TextDecoder().decode(bytes.slice(8,12)) === "WEBP") return "image/webp";
+  return null;
+}
+function extension(mime: string): string {
+  return mime === "application/pdf" ? "pdf" : mime === "image/jpeg" ? "jpg" : mime === "image/png" ? "png" : "webp";
+}
+
+Deno.serve(async (req: Request) => {
+  const origin = req.headers.get("origin");
+  if (req.method === "OPTIONS") return new Response("ok", { headers: headers(origin) });
+  if (req.method !== "POST") return reply({ error: "Method not allowed" }, 405, origin);
+  if (!URL || !ANON || !SERVICE) return reply({ error: "Evidence gateway is not configured" }, 503, origin);
+
+  const auth = req.headers.get("authorization") ?? "";
+  if (!auth.startsWith("Bearer ")) return reply({ error: "Unauthorized" }, 401, origin);
+  const jwt = auth.slice(7).trim();
+  const userClient = createClient(URL, ANON, {
+    global: { headers: { Authorization: `Bearer ${jwt}` } },
+    auth: { persistSession: false, autoRefreshToken: false },
+  });
+  const { data: userResult, error: userError } = await userClient.auth.getUser(jwt);
+  if (userError || !userResult.user) return reply({ error: "Invalid or expired session" }, 401, origin);
+
+  let form: FormData;
+  try { form = await req.formData(); } catch { return reply({ error: "Expected multipart form data" }, 400, origin); }
+  const tenantId = String(form.get("tenant_id") ?? "").trim();
+  const file = form.get("file");
+  if (!validUuid(tenantId) || !(file instanceof File)) return reply({ error: "Valid tenant_id and file are required" }, 400, origin);
+  if (file.size <= 0 || file.size > MAX_BYTES) return reply({ error: "File size must be between 1 byte and 10 MiB" }, 413, origin);
+
+  const { data: permitted, error: permissionError } = await userClient.rpc("rpc_check_tenant_permission_v2", {
+    p_tenant_id: tenantId,
+    p_permission_code: "regulatory.impact.manage",
+    p_target_branch_id: null,
+    p_target_department_id: null,
+    p_target_employee_id: null,
+  });
+  if (permissionError || permitted !== true) return reply({ error: "Tenant compliance evidence permission denied" }, 403, origin);
+
+  const bytes = new Uint8Array(await file.arrayBuffer());
+  const actualMime = detectMime(bytes);
+  if (!actualMime || !ALLOWED.has(actualMime) || (file.type && file.type !== actualMime)) {
+    return reply({ error: "Unsupported or mismatched file content" }, 415, origin);
+  }
+
+  const digest = await crypto.subtle.digest("SHA-256", bytes);
+  const checksum = Array.from(new Uint8Array(digest)).map((v) => v.toString(16).padStart(2, "0")).join("");
+  const evidenceId = crypto.randomUUID();
+  const storagePath = `${tenantId}/${evidenceId}/evidence.${extension(actualMime)}`;
+  const admin = createClient(URL, SERVICE, { auth: { persistSession: false, autoRefreshToken: false } });
+
+  const { error: uploadError } = await admin.storage.from(BUCKET).upload(storagePath, bytes, {
+    contentType: actualMime,
+    cacheControl: "0",
+    upsert: false,
+  });
+  if (uploadError) return reply({ error: "Evidence upload failed" }, 502, origin);
+
+  const { error: insertError } = await admin.from("tenant_compliance_evidence").insert({
+    id: evidenceId,
+    tenant_id: tenantId,
+    storage_bucket: BUCKET,
+    storage_path: storagePath,
+    checksum_sha256: checksum,
+    mime_type: actualMime,
+    size_bytes: bytes.byteLength,
+    uploaded_by_user_id: userResult.user.id,
+  });
+  if (insertError) {
+    await admin.storage.from(BUCKET).remove([storagePath]);
+    return reply({ error: "Evidence registration failed" }, 500, origin);
+  }
+
+  return reply({
+    evidence_id: evidenceId,
+    tenant_id: tenantId,
+    checksum_sha256: checksum,
+    mime_type: actualMime,
+    size_bytes: bytes.byteLength,
+    uploaded_at: new Date().toISOString(),
+  }, 201, origin);
+});
