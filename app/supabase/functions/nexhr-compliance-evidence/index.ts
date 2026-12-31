@@ -3,7 +3,7 @@
 // Service-role access is confined to this function, after tenant permission checks.
 
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
-import { persistEvidence } from "./storage_transaction.ts";
+import { hasExactStorageObject, persistEvidence } from "./storage_transaction.ts";
 
 const URL = Deno.env.get("SUPABASE_URL") ?? "";
 const ANON = Deno.env.get("SUPABASE_ANON_KEY") ?? "";
@@ -150,7 +150,7 @@ Deno.serve(async (req: Request) => {
         search: expectedName,
       });
       if (error) return null;
-      return (data ?? []).some((entry) => entry.name === expectedName);
+      return hasExactStorageObject(data ?? [], expectedName);
     },
     insertMetadata: async () => {
       const { error } = await admin.from("tenant_compliance_evidence").insert({
