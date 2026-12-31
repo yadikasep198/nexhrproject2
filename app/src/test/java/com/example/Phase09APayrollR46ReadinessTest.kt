@@ -36,8 +36,19 @@ class Phase09APayrollR46ReadinessTest {
     assertEquals(1, Regex(Regex.escape(migration)).findAll(runner).count())
     val listed = Regex(""""(2026\d+_[^"]+\.sql)"""")
       .findAll(runner).map { it.groupValues[1] }.toList()
-    assertEquals(119, listed.size)
-    assertEquals(119, listed.toSet().size)
-    assertEquals("20261231_phase09a_payroll_snapshot_rule_binding_validation_hardening.sql", listed.last())
+    assertEquals(120, listed.size)
+    assertEquals(120, listed.toSet().size)
+    assertEquals("20261231_phase09a_overtime_payroll_references_force_rls_least_privilege.sql", listed.last())
   }
+  @Test
+  fun r60_overtime_payroll_reference_table_is_force_rls_and_read_only_for_clients() {
+    val migration = repoFile("supabase/migrations/20261231_phase09a_overtime_payroll_references_force_rls_least_privilege.sql").readText()
+    assertTrue(migration.contains("ENABLE ROW LEVEL SECURITY"))
+    assertTrue(migration.contains("FORCE ROW LEVEL SECURITY"))
+    assertTrue(migration.contains("REVOKE ALL ON TABLE public.overtime_payroll_references FROM PUBLIC, anon, authenticated"))
+    assertTrue(migration.contains("GRANT SELECT ON TABLE public.overtime_payroll_references TO authenticated"))
+    assertTrue(migration.contains("rpc_export_overtime_to_payroll"))
+    assertFalse(migration.contains("GRANT INSERT ON TABLE public.overtime_payroll_references TO authenticated"))
+  }
+
 }
