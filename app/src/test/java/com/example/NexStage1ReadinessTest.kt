@@ -53,10 +53,10 @@ class NexStage1ReadinessTest {
         .map { it.groupValues[1] }
         .toList()
 
-    assertEquals(107, listedSql.size)
+    assertEquals(108, listedSql.size)
     assertEquals(diskSql, listedSql.toSet())
     assertEquals("20261227_inbox_profile_ui01f.sql", listedSql.first())
-    assertEquals("20261231_phase09a_payroll_fk_index_and_policy_optimization.sql", listedSql.last())
+    assertEquals("20261231_phase09a_payroll_rule_trigger_execute_revoke.sql", listedSql.last())
     assertTrue(runner.contains("ON_ERROR_STOP=1"))
     assertTrue(runner.contains("--single-transaction"))
     assertTrue(runner.contains("CONFIRM_PRODUCTION_MIGRATION"))
@@ -686,6 +686,16 @@ class NexStage1ReadinessTest {
     assertTrue(migration.contains("(SELECT auth.uid())"))
     val runner = resolveRepoFile("supabase/stage1_run_migrations.sh").readText()
     assertTrue(runner.contains("20261231_phase09a_payroll_fk_index_and_policy_optimization.sql"))
+  }
+
+
+  @Test
+  fun phase09a_r44_internal_payroll_trigger_cannot_be_called_as_rpc() {
+    val migration = resolveRepoFile("supabase/migrations/20261231_phase09a_payroll_rule_trigger_execute_revoke.sql").readText()
+    assertTrue(migration.contains("REVOKE ALL ON FUNCTION public.guard_payroll_rule_version()"))
+    assertTrue(migration.contains("FROM PUBLIC, anon, authenticated"))
+    val runner = resolveRepoFile("supabase/stage1_run_migrations.sh").readText()
+    assertTrue(runner.contains("20261231_phase09a_payroll_rule_trigger_execute_revoke.sql"))
   }
 
 }
