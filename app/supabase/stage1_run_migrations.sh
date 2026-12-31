@@ -141,6 +141,7 @@ ORDERED_MIGRATIONS=(
   "20261231_phase09a_payroll_approval_snapshot_integrity_gate.sql"
   "20261231_phase09a_payroll_snapshot_manifest_seal.sql"
   "20261231_phase09a_payroll_tenant_wide_rls_least_privilege.sql"
+  "20261231_phase09a_payroll_correction_requester_scope.sql"
 )
 
 echo "Starting NexHR Stage 1 migration bootstrap for APP_ENVIRONMENT=${APP_ENV}..."
