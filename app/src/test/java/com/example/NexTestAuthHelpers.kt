@@ -112,9 +112,8 @@ class FakeConfigurableNexAuthRepository(
   },
   var onLogoutCalled: ((allDevices: Boolean) -> Unit)? = null,
   private val supabaseConfigured: Boolean = true,
+  override val mode: AuthBackendMode = AuthBackendMode.LIVE_SUPABASE,
 ) : NexAuthRepository {
-  override val mode: AuthBackendMode = AuthBackendMode.LIVE_SUPABASE
-
   var restoreCalls: Int = 0
   var signInCalls: Int = 0
   var refreshCalls: Int = 0
@@ -228,6 +227,7 @@ fun createAuthenticatedTestAuthViewModel(
     FakeConfigurableNexAuthRepository(
       restoreResult = AuthenticationState.Authenticated(session),
       supabaseConfigured = liveSupabaseConfigured,
+      mode = if (liveSupabaseConfigured) AuthBackendMode.LIVE_SUPABASE else AuthBackendMode.BLOCKED_NOT_CONFIGURED,
     )
   val store = InMemoryEncryptedAuthSessionStore()
   store.saveActiveSession(session)
