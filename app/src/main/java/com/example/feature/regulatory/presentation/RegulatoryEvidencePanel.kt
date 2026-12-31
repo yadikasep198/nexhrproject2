@@ -128,9 +128,13 @@ fun RegulatoryEvidencePanel(
         pendingUpload = retryRecord
         gateway.upload(context.tenantId, safeName, mime, bytes, stableEvidenceId)
       }.onSuccess {
-        retryPrefs.edit().remove(retryKey).commit()
-        pendingUpload = null
-        message = "Bukti berhasil diunggah dan checksum dihitung oleh server."
+        val cleared = retryPrefs.edit().remove(retryKey).commit()
+        if (cleared) {
+          pendingUpload = null
+          message = "Bukti berhasil diunggah dan checksum dihitung oleh server."
+        } else {
+          message = "Bukti berhasil diunggah, tetapi penanda retry belum dapat dibersihkan. Gunakan file yang sama bila diminta mengulang."
+        }
         refresh()
       }.onFailure { error ->
         if (error is RegulatoryEvidenceUploadException) {
@@ -141,9 +145,10 @@ fun RegulatoryEvidencePanel(
               message = "Server mengembalikan ID retry yang tidak cocok. Upload dihentikan untuk mencegah duplikasi."
             }
           } else {
-            retryPrefs.edit().remove(retryKey).commit()
-            pendingUpload = null
-            message = error.message ?: "Upload bukti ditolak."
+            val cleared = retryPrefs.edit().remove(retryKey).commit()
+            if (cleared) pendingUpload = null
+            message = if (cleared) error.message ?: "Upload bukti ditolak."
+              else "Server menolak upload, tetapi status retry lokal belum dapat dibersihkan. Jangan pilih file lain sebelum memuat ulang aplikasi."
           }
         } else {
           // Keep the preallocated id after transport/timeout failures for a safe retry.
