@@ -36,9 +36,9 @@ class Phase09APayrollR46ReadinessTest {
     assertEquals(1, Regex(Regex.escape(migration)).findAll(runner).count())
     val listed = Regex(""""(2026\d+_[^"]+\.sql)"""")
       .findAll(runner).map { it.groupValues[1] }.toList()
-    assertEquals(139, listed.size)
+    assertEquals(140, listed.size)
     assertEquals(139, listed.toSet().size)
-    assertEquals("20261231_phase09a_employee_rpc_membership_scope_hardening.sql", listed.last())
+    assertEquals("20261231_phase09a_assessment_force_rls.sql", listed.last())
   }
   @Test
   fun r60_overtime_payroll_reference_table_is_force_rls_and_read_only_for_clients() {
