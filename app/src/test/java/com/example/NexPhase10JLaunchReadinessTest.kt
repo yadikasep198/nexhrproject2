@@ -84,6 +84,9 @@ class NexPhase10JLaunchReadinessTest {
         "20261231_phase09a_regulatory_realtime_publication.sql",
         "20261231_phase09a_regulatory_permission_rls.sql",
         "20261231_phase09a_regulatory_reference_permission_guard.sql",
+        "20261231_phase09a_auth_context_permission_codes.sql",
+        "20261231_phase09a_permission_epoch_invalidation.sql",
+        "20261231_phase09a_auth_context_active_membership_guard.sql",
         "20261231_phase09a_compliance_evidence_guard.sql",
       )
 
