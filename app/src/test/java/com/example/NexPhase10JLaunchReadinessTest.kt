@@ -23,7 +23,7 @@ class NexPhase10JLaunchReadinessTest {
   fun phase10j_topological_migration_order_has_zero_unresolved_dependencies_and_full_rls() {
     val runner = resolveFile("supabase/stage1_run_migrations.sh").readText()
     val orderedFiles =
-      Regex(""""(2026\\d+_[^\"]+\\.sql)"""")
+      Regex(""""(2026\d+_[^"]+\.sql)"""")
         .findAll(runner)
         .map { it.groupValues[1] }
         .toList()
