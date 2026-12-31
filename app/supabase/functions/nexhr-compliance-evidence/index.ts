@@ -114,12 +114,9 @@ Deno.serve(async (req: Request) => {
   if (!validUuid(tenantId) || !(file instanceof File)) return reply({ error: "Valid tenant_id and file are required" }, 400, origin);
   if (file.size <= 0 || file.size > MAX_BYTES) return reply({ error: "File size must be between 1 byte and 10 MiB" }, 413, origin);
 
-  const { data: permitted, error: permissionError } = await userClient.rpc("rpc_check_tenant_permission_v2", {
+  const { data: permitted, error: permissionError } = await userClient.rpc("rpc_check_tenant_wide_permission", {
     p_tenant_id: tenantId,
     p_permission_code: "regulatory.impact.manage",
-    p_target_branch_id: null,
-    p_target_department_id: null,
-    p_target_employee_id: null,
   });
   if (permissionError || permitted !== true) return reply({ error: "Tenant compliance evidence permission denied" }, 403, origin);
 
