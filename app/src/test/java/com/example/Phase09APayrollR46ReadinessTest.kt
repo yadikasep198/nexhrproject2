@@ -34,7 +34,7 @@ class Phase09APayrollR46ReadinessTest {
     val migration = "20261231_phase09a_payroll_rule_table_least_privilege_scope_fix.sql"
     assertTrue(runner.contains(migration))
     assertEquals(1, Regex(Regex.escape(migration)).findAll(runner).count())
-    val listed = Regex(""""(2026\\d+_[^"]+\\.sql)"""")
+    val listed = Regex(""""(2026\d+_[^"]+\.sql)"""")
       .findAll(runner).map { it.groupValues[1] }.toList()
     assertEquals(110, listed.size)
     assertEquals(110, listed.toSet().size)
