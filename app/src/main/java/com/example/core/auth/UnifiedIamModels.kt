@@ -225,6 +225,8 @@ data class TenantMembershipRecord(
   val linkedEmployeeId: String? = null,
   val lifecycleState: MembershipLifecycleState = MembershipLifecycleState.ACTIVE,
   val permissionEpoch: Int = 1,
+  /** Effective permission codes resolved by the server for this tenant membership. */
+  val permissionCodes: Set<String> = emptySet(),
   val expiresAtEpochMs: Long? = null,
   val profileCompletedAtEpochMs: Long? = null,
 ) {
