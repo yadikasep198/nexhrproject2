@@ -53,10 +53,10 @@ class NexStage1ReadinessTest {
         .map { it.groupValues[1] }
         .toList()
 
-    assertEquals(104, listedSql.size)
+    assertEquals(105, listedSql.size)
     assertEquals(diskSql, listedSql.toSet())
     assertEquals("20261227_inbox_profile_ui01f.sql", listedSql.first())
-    assertEquals("20261231_phase09a_payroll_remove_unverified_net_formula.sql", listedSql.last())
+    assertEquals("20261231_phase09a_payroll_tenant_fk_and_rule_version_governance.sql", listedSql.last())
     assertTrue(runner.contains("ON_ERROR_STOP=1"))
     assertTrue(runner.contains("--single-transaction"))
     assertTrue(runner.contains("CONFIRM_PRODUCTION_MIGRATION"))
@@ -642,6 +642,24 @@ class NexStage1ReadinessTest {
     assertTrue(migration.contains("reimbursement"))
     val runner = resolveRepoFile("supabase/stage1_run_migrations.sh").readText()
     assertTrue(runner.contains("20261231_phase09a_payroll_remove_unverified_net_formula.sql"))
+  }
+
+
+  @Test
+  fun phase09a_r41_payroll_relations_are_tenant_bound_and_rules_are_governed() {
+    val migration = resolveRepoFile("supabase/migrations/20261231_phase09a_payroll_tenant_fk_and_rule_version_governance.sql").readText()
+    assertTrue(migration.contains("salary_profiles_employee_tenant_fk"))
+    assertTrue(migration.contains("payroll_runs_period_tenant_fk"))
+    assertTrue(migration.contains("payroll_run_items_employee_tenant_fk"))
+    assertTrue(migration.contains("payroll_input_snapshots_employee_tenant_fk"))
+    assertTrue(migration.contains("payroll_calculation_details_item_tenant_fk"))
+    assertTrue(migration.contains("guard_payroll_rule_version"))
+    assertTrue(migration.contains("Verified payroll rule versions are immutable"))
+    assertTrue(migration.contains("effective dates overlap"))
+    assertTrue(migration.contains("FORCE ROW LEVEL SECURITY"))
+    assertTrue(migration.contains("SECURITY INVOKER"))
+    val runner = resolveRepoFile("supabase/stage1_run_migrations.sh").readText()
+    assertTrue(runner.contains("20261231_phase09a_payroll_tenant_fk_and_rule_version_governance.sql"))
   }
 
 }
