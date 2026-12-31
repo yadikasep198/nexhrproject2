@@ -493,6 +493,13 @@ class SupabaseAuthHttpDataSource(
               for (j in 0 until arr.length()) add(arr.optString(j))
             }
           }.filter { it.isNotBlank() }.toSet()
+        // Missing permission_codes intentionally resolves to an empty set (fail closed).
+        val permissionCodes = buildSet {
+          val arr = m.optJSONArray("permission_codes") ?: JSONArray()
+          for (j in 0 until arr.length()) {
+            arr.optString(j).trim().takeIf { it.isNotEmpty() && it != "null" }?.let(::add)
+          }
+        }
         add(
           TenantMembershipRecord(
             membershipId = m.optString("membership_id"),
