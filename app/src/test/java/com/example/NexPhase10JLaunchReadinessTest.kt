@@ -89,6 +89,10 @@ class NexPhase10JLaunchReadinessTest {
         "20261231_phase09a_auth_context_active_membership_guard.sql",
         "20261231_phase09a_compliance_evidence_guard.sql",
         "20261231_phase09a_tenant_compliance_evidence_storage.sql",
+        "20261231_phase09a_assessment_audit_history.sql",
+        "20261231_phase09a_assessment_audit_scope_hardening.sql",
+        "20261231_phase09a_attach_compliance_evidence_rpc.sql",
+        "20261231_phase09a_attach_compliance_evidence_rls_fix.sql",
       )
 
     val migrationsDir = resolveFile("supabase/migrations")
