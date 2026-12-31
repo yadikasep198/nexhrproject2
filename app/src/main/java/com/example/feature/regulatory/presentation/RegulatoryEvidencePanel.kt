@@ -43,6 +43,8 @@ fun RegulatoryEvidencePanel(
   val androidContext = LocalContext.current
   val scope = rememberCoroutineScope()
   var files by remember(context.tenantId) { mutableStateOf<List<RegulatoryEvidenceFile>>(emptyList()) }
+  var assessments by remember(context.tenantId) { mutableStateOf(emptyList<com.example.feature.regulatory.core.data.RegulatoryAssessmentSummary>()) }
+  var selectedEvidenceId by remember(context.tenantId) { mutableStateOf<String?>(null) }
   var loading by remember { mutableStateOf(false) }
   var busy by remember { mutableStateOf(false) }
   var message by remember { mutableStateOf<String?>(null) }
@@ -50,9 +52,14 @@ fun RegulatoryEvidencePanel(
   fun refresh() {
     scope.launch {
       loading = true
-      runCatching { gateway.list(context.tenantId) }
-        .onSuccess { files = it; message = null }
+      val evidenceResult = runCatching { gateway.list(context.tenantId) }
+      evidenceResult.onSuccess { files = it }
         .onFailure { message = it.message ?: "Gagal memuat bukti." }
+      val assessmentResult = runCatching { gateway.listAssessments(context.tenantId) }
+      assessmentResult.onSuccess { assessments = it }
+        .onFailure { message = it.message ?: "Gagal memuat assessment." }
+      if (evidenceResult.isSuccess && assessmentResult.isSuccess) message = null
+      if (selectedEvidenceId != null && files.none { it.id == selectedEvidenceId }) selectedEvidenceId = null
       loading = false
     }
   }
@@ -134,7 +141,14 @@ fun RegulatoryEvidencePanel(
           Text(file.mimeType, style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold), color = NexColors.TextPrimary)
           Text("${file.sizeBytes} byte • ${file.uploadedAt}", style = MaterialTheme.typography.labelSmall, color = NexColors.TextMuted)
           Text("SHA-256: ${file.checksumSha256}", style = MaterialTheme.typography.labelSmall, color = NexColors.TextSecondary)
-          Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+          Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            if (context.hasPermission(RegulatoryPermissions.IMPACT_MANAGE)) {
+              NexSecondaryButton(
+                if (selectedEvidenceId == file.id) "Dipilih" else "Pilih untuk assessment",
+                onClick = { selectedEvidenceId = if (selectedEvidenceId == file.id) null else file.id },
+                modifier = Modifier.weight(1f),
+              )
+            }
             NexSecondaryButton("Buka Bukti", onClick = {
               scope.launch {
                 runCatching { gateway.signedDownloadUrl(context.tenantId, file.id) }
@@ -146,6 +160,71 @@ fun RegulatoryEvidencePanel(
                   .onFailure { message = it.message ?: "Tidak dapat membuat tautan bukti." }
               }
             })
+          }
+        }
+      }
+    }
+
+    if (context.hasPermission(RegulatoryPermissions.IMPACT_MANAGE)) {
+      NexCard(contentPadding = PaddingValues(14.dp)) {
+        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+          NexSectionHeader(title = "Lampirkan Bukti ke Assessment")
+          val selectedFile = files.firstOrNull { it.id == selectedEvidenceId }
+          Text(
+            selectedFile?.let { "Bukti terpilih: ${it.mimeType} • ${it.id.take(8)}" }
+              ?: "Pilih satu dokumen di atas sebelum melampirkannya.",
+            style = MaterialTheme.typography.bodySmall,
+            color = NexColors.TextSecondary,
+          )
+          if (assessments.isEmpty()) {
+            Text(
+              "Belum ada assessment tenant yang dapat dipilih. Buat assessment melalui alur assessment yang berwenang terlebih dahulu.",
+              style = MaterialTheme.typography.bodySmall,
+              color = NexColors.TextMuted,
+            )
+          } else {
+            assessments.forEach { assessment ->
+              Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = androidx.compose.ui.Alignment.CenterVertically,
+              ) {
+                Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                  Text(
+                    "Assessment ${assessment.id.take(8)} • ${assessment.complianceStatus}",
+                    style = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.SemiBold),
+                    color = NexColors.TextPrimary,
+                  )
+                  Text(
+                    "${assessment.asOfDate} • Kewajiban ${assessment.obligationId.take(8)}",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = NexColors.TextMuted,
+                  )
+                }
+                NexSecondaryButton(
+                  "Lampirkan",
+                  onClick = {
+                    val evidence = selectedFile ?: return@NexSecondaryButton
+                    if (!busy) {
+                      scope.launch {
+                        busy = true
+                        runCatching {
+                          gateway.attachEvidence(context.tenantId, assessment.id, evidence.id)
+                        }.onSuccess {
+                          message = "Bukti berhasil dilampirkan. Server memvalidasi tenant, checksum, dan objek Storage."
+                          selectedEvidenceId = null
+                          refresh()
+                        }.onFailure {
+                          message = it.message ?: "Gagal melampirkan bukti."
+                        }
+                        busy = false
+                      }
+                    }
+                  },
+                  enabled = selectedFile != null && !busy,
+                )
+              }
+            }
           }
         }
       }
