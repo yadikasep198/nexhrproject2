@@ -379,6 +379,21 @@ object PayrollCalculationEngine {
     val exceptions = mutableListOf<PayrollExceptionItem>()
     val lines = mutableListOf<PayrollLineItem>()
 
+    // A statutory period outside 1..12 must never fall through to annual December
+    // reconciliation. Keep preview output deterministic but mark it non-approvable.
+    val validTaxMonth = period.taxMonth in 1..12
+    if (!validTaxMonth) {
+      exceptions += PayrollExceptionItem(
+        id = "exc-tax-period-${profile.employeeId}",
+        runId = runId,
+        employeeId = profile.employeeId,
+        employeeName = profile.employeeName,
+        type = ExceptionType.CALCULATION_ERROR,
+        severity = ExceptionSeverity.CRITICAL,
+        message = "Masa pajak harus berada pada rentang 1–12. Perhitungan PPh 21 ditahan.",
+      )
+    }
+
     // Production fail-closed gate: this engine currently ships a non-production BPJS
     // fallback and a representative (not complete) TER subset. Keep calculations
     // explainable for preview, but emit CRITICAL exceptions so these results cannot
@@ -529,14 +544,22 @@ object PayrollCalculationEngine {
     // PPh 21
     val taxableGross = taxableCashEarnings.add(bpjs.taxableEmployerPremi).subtract(unpaidDeduction).max(BigDecimal.ZERO)
     val (pph21, pphLabel, pphNote) =
-      calculatePph21(
-        profile = profile,
-        monthlyTaxableGross = taxableGross,
-        employeeJhtJpMonthly = bpjs.jhtEmployee.add(bpjs.jpEmployee),
-        taxMonth = period.taxMonth,
-        ytdTaxWithheldBefore = ytdTaxWithheldBefore,
-        ytdTaxableGrossBefore = ytdTaxableGrossBefore,
-      )
+      if (!validTaxMonth) {
+        Triple(
+          BigDecimal.ZERO,
+          "Masa pajak tidak valid",
+          "PPh 21 tidak dihitung karena taxMonth di luar rentang 1–12.",
+        )
+      } else {
+        calculatePph21(
+          profile = profile,
+          monthlyTaxableGross = taxableGross,
+          employeeJhtJpMonthly = bpjs.jhtEmployee.add(bpjs.jpEmployee),
+          taxMonth = period.taxMonth,
+          ytdTaxWithheldBefore = ytdTaxWithheldBefore,
+          ytdTaxableGrossBefore = ytdTaxableGrossBefore,
+        )
+      }
     if (pph21.signum() > 0) {
       when (profile.taxMethod) {
         TaxMethod.GROSS_UP -> {
