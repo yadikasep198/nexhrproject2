@@ -53,10 +53,10 @@ class NexStage1ReadinessTest {
         .map { it.groupValues[1] }
         .toList()
 
-    assertEquals(74, listedSql.size)
+    assertEquals(75, listedSql.size)
     assertEquals(diskSql, listedSql.toSet())
     assertEquals("20261227_inbox_profile_ui01f.sql", listedSql.first())
-    assertEquals("20261231_phase09a_tenant_wide_write_scope_hardening.sql", listedSql.last())
+    assertEquals("20261231_phase09a_scoped_permission_fail_closed.sql", listedSql.last())
     assertTrue(runner.contains("ON_ERROR_STOP=1"))
     assertTrue(runner.contains("--single-transaction"))
     assertTrue(runner.contains("CONFIRM_PRODUCTION_MIGRATION"))
@@ -361,6 +361,18 @@ class NexStage1ReadinessTest {
     assertTrue(migration.contains("assigned_reviewer_user_id = auth.uid()"))
     assertTrue(migration.contains("rpc_check_tenant_wide_permission"))
     assertTrue(migration.contains("reg_comments_select_scoped"))
+  }
+
+  @Test
+  fun scoped_permission_helper_fails_closed_without_explicit_target_and_checks_active_membership() {
+    val migration = resolveRepoFile("supabase/migrations/20261231_phase09a_scoped_permission_fail_closed.sql").readText()
+    assertTrue(migration.contains("p_target_branch_id IS NOT NULL"))
+    assertTrue(migration.contains("p_target_department_id IS NOT NULL"))
+    assertTrue(migration.contains("p_target_employee_id IS NOT NULL"))
+    assertTrue(migration.contains("m.status = 'ACTIVE'"))
+    assertTrue(migration.contains("t.status NOT IN ('SUSPENDED', 'CLOSED', 'ARCHIVED')"))
+    assertTrue(migration.contains("SET search_path TO 'pg_catalog', 'public', 'auth', 'pg_temp'"))
+    assertTrue(migration.contains("NULL targets never grant scoped access"))
   }
 
 }
