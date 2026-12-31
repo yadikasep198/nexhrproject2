@@ -35,6 +35,8 @@ import com.example.feature.regulatory.core.domain.RegulatoryContext
 import com.example.feature.regulatory.core.domain.RegulatoryPermissions
 import kotlinx.coroutines.launch
 import java.util.UUID
+import java.security.MessageDigest
+import org.json.JSONObject
 
 @Composable
 fun RegulatoryEvidencePanel(
@@ -50,7 +52,22 @@ fun RegulatoryEvidencePanel(
   var loading by remember { mutableStateOf(false) }
   var busy by remember { mutableStateOf(false) }
   var message by remember { mutableStateOf<String?>(null) }
-  var pendingEvidenceId by remember(context.tenantId) { mutableStateOf<String?>(null) }
+  val retryPrefs = remember(androidContext) {
+    androidContext.getSharedPreferences("nexhr_regulatory_evidence_retry_v1", android.content.Context.MODE_PRIVATE)
+  }
+  val retryKey = "tenant:${context.tenantId}"
+  var pendingUpload by remember(context.tenantId) {
+    mutableStateOf(
+      runCatching {
+        retryPrefs.getString(retryKey, null)?.let { raw ->
+          JSONObject(raw).let { json ->
+            PendingEvidenceRetry(json.getString("evidence_id"), json.getString("checksum_sha256"),
+              json.getLong("size_bytes"), json.getString("mime_type"))
+          }
+        }
+      }.getOrNull()
+    )
+  }
 
   fun refresh() {
     scope.launch {
@@ -91,21 +108,41 @@ fun RegulatoryEvidencePanel(
         } ?: error("File tidak dapat dibaca.")
         val safeName = (uri.lastPathSegment?.substringAfterLast('/') ?: "evidence")
           .replace(Regex("[^A-Za-z0-9._-]"), "_").take(100).ifBlank { "evidence" }
-        val stableEvidenceId = pendingEvidenceId ?: UUID.randomUUID().toString()
-        // Persist the id before the network call: the response itself may be lost.
-        pendingEvidenceId = stableEvidenceId
+        val checksum = MessageDigest.getInstance("SHA-256").digest(bytes)
+          .joinToString("") { byte -> "%02x".format(byte) }
+        val existingPending = pendingUpload
+        if (existingPending != null) {
+          require(existingPending.checksumSha256 == checksum &&
+            existingPending.sizeBytes == bytes.size.toLong() && existingPending.mimeType == mime) {
+            "File berbeda dari upload yang belum pasti. Pilih file yang sama untuk melanjutkan; ID bukti lama tetap diamankan."
+          }
+        }
+        val stableEvidenceId = existingPending?.evidenceId ?: UUID.randomUUID().toString()
+        val retryRecord = existingPending ?: PendingEvidenceRetry(stableEvidenceId, checksum, bytes.size.toLong(), mime)
+        val persisted = retryPrefs.edit().putString(retryKey,
+          JSONObject().put("evidence_id", retryRecord.evidenceId)
+            .put("checksum_sha256", retryRecord.checksumSha256)
+            .put("size_bytes", retryRecord.sizeBytes)
+            .put("mime_type", retryRecord.mimeType).toString()).commit()
+        check(persisted) { "Tidak dapat menyimpan identitas retry secara aman. Upload dibatalkan." }
+        pendingUpload = retryRecord
         gateway.upload(context.tenantId, safeName, mime, bytes, stableEvidenceId)
       }.onSuccess {
-        pendingEvidenceId = null
+        retryPrefs.edit().remove(retryKey).commit()
+        pendingUpload = null
         message = "Bukti berhasil diunggah dan checksum dihitung oleh server."
         refresh()
       }.onFailure { error ->
         if (error is RegulatoryEvidenceUploadException) {
           if (error.retryable) {
-            pendingEvidenceId = error.evidenceId
-            message = "Status upload belum pasti. Pilih ulang FILE YANG SAMA untuk mengulang dengan ID bukti yang sama."
+            if (pendingUpload?.evidenceId == error.evidenceId) {
+              message = "Status upload belum pasti. Pilih ulang FILE YANG SAMA untuk mengulang dengan ID bukti yang sama."
+            } else {
+              message = "Server mengembalikan ID retry yang tidak cocok. Upload dihentikan untuk mencegah duplikasi."
+            }
           } else {
-            pendingEvidenceId = null
+            retryPrefs.edit().remove(retryKey).commit()
+            pendingUpload = null
             message = error.message ?: "Upload bukti ditolak."
           }
         } else {
@@ -138,7 +175,7 @@ fun RegulatoryEvidencePanel(
         } else {
           Text("Mode baca saja — izin unggah tidak diberikan untuk peran ini.", style = MaterialTheme.typography.labelSmall, color = NexColors.TextMuted)
         }
-        if (pendingEvidenceId != null) {
+        if (pendingUpload != null) {
           NexSecondaryButton(
             "Ulangi Upload (Pilih File yang Sama)",
             onClick = { if (!busy) picker.launch("*/*") },
@@ -257,3 +294,11 @@ fun RegulatoryEvidencePanel(
     }
   }
 }
+
+
+private data class PendingEvidenceRetry(
+  val evidenceId: String,
+  val checksumSha256: String,
+  val sizeBytes: Long,
+  val mimeType: String,
+)
