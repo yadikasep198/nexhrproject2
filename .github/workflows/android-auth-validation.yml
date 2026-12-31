@@ -78,6 +78,12 @@ jobs:
       - name: Test auth gateway rate limiter
         run: deno test app/supabase/functions/nexhr-auth-gateway/rate_limit_test.ts
 
+      - name: Test compliance evidence access request validation
+        run: deno test app/supabase/functions/nexhr-compliance-evidence-access/request_validation_test.ts
+
+      - name: Test compliance evidence upload rollback
+        run: deno test app/supabase/functions/nexhr-compliance-evidence/storage_transaction_test.ts
+
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@v4
 
