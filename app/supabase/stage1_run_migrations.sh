@@ -164,6 +164,7 @@ ORDERED_MIGRATIONS=(
   "20261231_phase09a_remove_duplicate_indexes.sql"
   "20261231_phase09a_tenant_wide_admin_rpc_scope_hardening.sql"
   "20261231_phase09a_employee_rpc_membership_scope_hardening.sql"
+  "20261231_phase09a_assessment_force_rls.sql"
 )
 
 echo "Starting NexHR Stage 1 migration bootstrap for APP_ENVIRONMENT=${APP_ENV}..."
