@@ -53,10 +53,10 @@ class NexStage1ReadinessTest {
         .map { it.groupValues[1] }
         .toList()
 
-    assertEquals(94, listedSql.size)
+    assertEquals(95, listedSql.size)
     assertEquals(diskSql, listedSql.toSet())
     assertEquals("20261227_inbox_profile_ui01f.sql", listedSql.first())
-    assertEquals("20261231_phase09a_overtime_execution_active_membership_guard.sql", listedSql.last())
+    assertEquals("20261231_phase09a_payroll_idempotency_transaction_binding.sql", listedSql.last())
     assertTrue(runner.contains("ON_ERROR_STOP=1"))
     assertTrue(runner.contains("--single-transaction"))
     assertTrue(runner.contains("CONFIRM_PRODUCTION_MIGRATION"))
@@ -506,6 +506,25 @@ class NexStage1ReadinessTest {
     ).forEach { assertTrue("Missing active membership guard: $it", migration.contains(it)) }
     val runner = resolveRepoFile("supabase/stage1_run_migrations.sh").readText()
     assertTrue(runner.contains("20261231_phase09a_overtime_execution_active_membership_guard.sql"))
+  }
+
+
+  @Test
+  fun phase09a_r31_payroll_idempotency_keys_are_bound_to_exact_tenant_transaction() {
+    val migration = resolveRepoFile("supabase/migrations/20261231_phase09a_payroll_idempotency_transaction_binding.sql").readText()
+    listOf(
+      "payroll_runs r WHERE r.id=p_run_id AND r.tenant_id=p_tenant_id AND r.period_id=p_period_id",
+      "payroll_periods p WHERE p.id=p_period_id AND p.tenant_id=p_tenant_id",
+      "employees e WHERE e.id=p_employee_id AND e.tenant_id=p_tenant_id",
+      "Idempotency replay payload mismatch",
+      "v_row.snapshot_sha256 IS DISTINCT FROM p_snapshot_sha256",
+      "v_row.input_payload IS DISTINCT FROM p_input_payload",
+      "Idempotency replay key is bound to another overtime export",
+      "v_existing.overtime_request_id IS DISTINCT FROM p_request_id",
+      "v_existing.payroll_period_id IS DISTINCT FROM p_payroll_period_id",
+    ).forEach { assertTrue("Missing R31 safeguard: $it", migration.contains(it)) }
+    val runner = resolveRepoFile("supabase/stage1_run_migrations.sh").readText()
+    assertTrue(runner.contains("20261231_phase09a_payroll_idempotency_transaction_binding.sql"))
   }
 
 }
