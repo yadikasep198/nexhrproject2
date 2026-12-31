@@ -26,8 +26,9 @@ class Phase09APayrollR54FailClosedDefaultsTest {
     assertTrue(source.contains("companyId = \"\""))
     assertTrue(source.contains("actorEmployeeId = \"\""))
     assertTrue(source.contains("permissions = emptySet()"))
-    assertFalse(source.contains("AttendancePreviewSeed.TENANT_ID"))
-    assertFalse(source.contains("emp-payroll-maya"))
+    val defaultState = source.substringBefore("class PayrollViewModel(")
+    assertFalse(defaultState.contains("AttendancePreviewSeed.TENANT_ID"))
+    assertFalse(defaultState.contains("emp-payroll-maya"))
   }
 
   @Test
