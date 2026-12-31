@@ -51,13 +51,15 @@ BEGIN
     ALTER TABLE public.schedule_assignments ADD CONSTRAINT nex_schedule_assignments_version_chk
       CHECK (version >= 1);
   END IF;
-  IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'nex_shift_exchange_version_chk' AND conrelid = 'public.shift_exchange_requests'::regclass) THEN
-    ALTER TABLE public.shift_exchange_requests ADD CONSTRAINT nex_shift_exchange_version_chk
-      CHECK (version >= 1);
-  END IF;
-  IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'nex_shift_exchange_distinct_employees_chk' AND conrelid = 'public.shift_exchange_requests'::regclass) THEN
-    ALTER TABLE public.shift_exchange_requests ADD CONSTRAINT nex_shift_exchange_distinct_employees_chk
-      CHECK (requester_employee_id <> target_employee_id);
+  IF to_regclass('public.shift_exchange_requests') IS NOT NULL THEN
+    IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'nex_shift_exchange_version_chk' AND conrelid = 'public.shift_exchange_requests'::regclass) THEN
+      ALTER TABLE public.shift_exchange_requests ADD CONSTRAINT nex_shift_exchange_version_chk
+        CHECK (version >= 1);
+    END IF;
+    IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'nex_shift_exchange_distinct_employees_chk' AND conrelid = 'public.shift_exchange_requests'::regclass) THEN
+      ALTER TABLE public.shift_exchange_requests ADD CONSTRAINT nex_shift_exchange_distinct_employees_chk
+        CHECK (requester_employee_id <> target_employee_id);
+    END IF;
   END IF;
 END
 $constraints$;
