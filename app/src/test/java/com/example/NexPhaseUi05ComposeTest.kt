@@ -33,7 +33,11 @@ class NexPhaseUi05ComposeTest {
       NexHRTheme {
         NexAppRoot(
           viewModel = nexVm,
-          authViewModel = createAuthenticatedTestAuthViewModel(NexRole.PAYROLL_ADMIN, liveSupabaseConfigured = false),
+          authViewModel = createAuthenticatedTestAuthViewModel(
+            role = NexRole.PAYROLL_ADMIN,
+            fullName = "Maya Wijaya",
+            liveSupabaseConfigured = false,
+          ),
         )
       }
     }
@@ -104,7 +108,11 @@ class NexPhaseUi05ComposeTest {
       NexHRTheme {
         NexAppRoot(
           viewModel = nexVm,
-          authViewModel = createAuthenticatedTestAuthViewModel(NexRole.FINANCE, liveSupabaseConfigured = false),
+          authViewModel = createAuthenticatedTestAuthViewModel(
+            role = NexRole.FINANCE,
+            fullName = "Hendra Pratama",
+            liveSupabaseConfigured = false,
+          ),
         )
       }
     }
