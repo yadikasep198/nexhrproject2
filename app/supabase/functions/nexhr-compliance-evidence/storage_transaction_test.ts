@@ -1,5 +1,5 @@
 import { assertEquals } from "https://deno.land/std@0.224.0/assert/mod.ts";
-import { persistEvidence } from "./storage_transaction.ts";
+import { hasExactStorageObject, persistEvidence } from "./storage_transaction.ts";
 
 Deno.test("successful upload and metadata persist without lookups", async () => {
   const calls: string[] = [];
@@ -112,4 +112,22 @@ Deno.test("upload exception and absent object are handled as upload failure", as
     removeUploadedObject: async () => {},
   });
   assertEquals(result, { status: "upload_failed" });
+});
+
+Deno.test("storage reconciliation accepts an exact file object", () => {
+  assertEquals(hasExactStorageObject([
+    { name: "evidence.pdf", id: "object-uuid" },
+  ], "evidence.pdf"), true);
+});
+
+Deno.test("storage reconciliation rejects a same-named folder entry", () => {
+  assertEquals(hasExactStorageObject([
+    { name: "evidence.pdf", id: null },
+  ], "evidence.pdf"), false);
+});
+
+Deno.test("storage reconciliation rejects a different file name", () => {
+  assertEquals(hasExactStorageObject([
+    { name: "evidence.pdf.backup", id: "object-uuid" },
+  ], "evidence.pdf"), false);
 });
