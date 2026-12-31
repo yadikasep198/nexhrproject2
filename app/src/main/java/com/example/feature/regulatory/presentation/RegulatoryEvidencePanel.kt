@@ -56,11 +56,15 @@ fun RegulatoryEvidencePanel(
   val retryPrefs = remember(androidContext) {
     androidContext.getSharedPreferences("nexhr_regulatory_evidence_retry_v1", android.content.Context.MODE_PRIVATE)
   }
-  val retryKey = "tenant:${context.tenantId}"
-  val restoredRetryState = remember(context.tenantId) {
+  val retryKey = "tenant:${context.tenantId}:actor:${context.actorId}"
+  val legacyRetryKey = "tenant:${context.tenantId}"
+  val legacyRetryStatePresent = remember(context.tenantId) { retryPrefs.contains(legacyRetryKey) }
+  val restoredRetryState = remember(context.tenantId, context.actorId) {
     runCatching {
+      require(context.actorId.isNotBlank()) { "Identitas pengguna tidak tersedia." }
       retryPrefs.getString(retryKey, null)?.let { raw ->
         JSONObject(raw).let { json ->
+          require(json.getString("actor_id") == context.actorId) { "Identitas pemilik retry tidak cocok." }
           val record = PendingEvidenceRetry(
             json.getString("evidence_id"),
             json.getString("checksum_sha256"),
@@ -76,10 +80,12 @@ fun RegulatoryEvidencePanel(
       }
     }
   }
-  var pendingUpload by remember(context.tenantId) { mutableStateOf(restoredRetryState.getOrNull()) }
-  val retryStateCorrupt = restoredRetryState.isFailure
-  var message by remember(context.tenantId) {
-    mutableStateOf(if (retryStateCorrupt) "Data retry upload lokal tidak valid. Upload baru diblokir untuk mencegah duplikasi; hubungi administrator/support sebelum menghapus data aplikasi." else null)
+  var pendingUpload by remember(context.tenantId, context.actorId) { mutableStateOf(restoredRetryState.getOrNull()) }
+  // Legacy tenant-only retry records cannot be safely attributed to an authenticated user.
+  // Block new uploads until support reconciles the previous ambiguous operation.
+  val retryStateCorrupt = restoredRetryState.isFailure || legacyRetryStatePresent
+  var message by remember(context.tenantId, context.actorId) {
+    mutableStateOf(if (retryStateCorrupt) "Data retry upload lama tidak dapat dikaitkan secara aman dengan pengguna aktif. Upload diblokir untuk mencegah duplikasi; minta administrator/support melakukan rekonsiliasi." else null)
   }
 
   fun refresh() {
@@ -137,7 +143,8 @@ fun RegulatoryEvidencePanel(
         val stableEvidenceId = existingPending?.evidenceId ?: UUID.randomUUID().toString()
         val retryRecord = existingPending ?: PendingEvidenceRetry(stableEvidenceId, checksum, bytes.size.toLong(), mime)
         val persisted = retryPrefs.edit().putString(retryKey,
-          JSONObject().put("evidence_id", retryRecord.evidenceId)
+          JSONObject().put("actor_id", context.actorId)
+            .put("evidence_id", retryRecord.evidenceId)
             .put("checksum_sha256", retryRecord.checksumSha256)
             .put("size_bytes", retryRecord.sizeBytes)
             .put("mime_type", retryRecord.mimeType).toString()).commit()
