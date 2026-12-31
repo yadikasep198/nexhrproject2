@@ -53,7 +53,7 @@ class NexStage1ReadinessTest {
         .map { it.groupValues[1] }
         .toList()
 
-    assertEquals(89, listedSql.size)
+    assertEquals(90, listedSql.size)
     assertEquals(diskSql, listedSql.toSet())
     assertEquals("20261227_inbox_profile_ui01f.sql", listedSql.first())
     assertEquals("20261231_phase09a_leave_calendar_team_scope_and_tenant_guard.sql", listedSql.last())
@@ -433,6 +433,25 @@ class NexStage1ReadinessTest {
     val migration = resolveRepoFile("supabase/migrations/20261231_phase09a_branchless_work_location_assignment_guard.sql").readText()
     assertTrue(migration.contains("v_location_branch IS NOT NULL"))
     assertTrue(migration.contains("rpc_check_tenant_wide_permission"))
+  }
+
+  @Test
+  fun phase09a_r27_self_service_rpc_tenant_binding_covers_attendance_leave_overtime_and_selfie() {
+    val migration = resolveRepoFile("supabase/migrations/20261231_phase09a_self_service_attendance_leave_jwt_tenant_binding.sql").readText()
+    listOf(
+      "rpc_check_in",
+      "rpc_check_in_with_location",
+      "rpc_check_in_with_selfie_and_location",
+      "rpc_check_out",
+      "rpc_check_out_with_location",
+      "rpc_authorize_selfie_upload",
+      "rpc_confirm_selfie_upload",
+      "rpc_submit_leave_request_v2",
+      "rpc_submit_overtime_request_v2",
+    ).forEach { assertTrue(migration.contains(it)) }
+    assertTrue(migration.contains("auth.jwt() ->> ''tenant_id''"))
+    assertTrue(migration.contains("IS DISTINCT FROM p_tenant_id::text"))
+    assertTrue(migration.contains("auth.uid() IS NULL"))
   }
 
 }
