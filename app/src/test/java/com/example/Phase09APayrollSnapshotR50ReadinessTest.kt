@@ -13,7 +13,7 @@ class Phase09APayrollSnapshotR50ReadinessTest {
       ?: error("R50 migration not found")
 
   private fun runner(): String =
-    listOf(File("app/supabase/stage1_run_migrations.sh"), File("stage1_run_migrations.sh"))
+    listOf(File("app/supabase/stage1_run_migrations.sh"), File("supabase/stage1_run_migrations.sh"), File("../app/supabase/stage1_run_migrations.sh"))
       .firstOrNull { it.exists() }?.readText()
       ?: error("Migration runner not found")
 
