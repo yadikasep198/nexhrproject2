@@ -3,6 +3,7 @@
 // Service-role access is confined to this function, after tenant permission checks.
 
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
+import { persistEvidence } from "./storage_transaction.ts";
 
 const URL = Deno.env.get("SUPABASE_URL") ?? "";
 const ANON = Deno.env.get("SUPABASE_ANON_KEY") ?? "";
@@ -133,25 +134,43 @@ Deno.serve(async (req: Request) => {
   const storagePath = `${tenantId}/${evidenceId}/evidence.${extension(actualMime)}`;
   const admin = createClient(URL, SERVICE, { auth: { persistSession: false, autoRefreshToken: false } });
 
-  const { error: uploadError } = await admin.storage.from(BUCKET).upload(storagePath, bytes, {
-    contentType: actualMime,
-    cacheControl: "0",
-    upsert: false,
+  const persisted = await persistEvidence({
+    upload: async () => {
+      const { error } = await admin.storage.from(BUCKET).upload(storagePath, bytes, {
+        contentType: actualMime,
+        cacheControl: "0",
+        upsert: false,
+      });
+      return !error;
+    },
+    insertMetadata: async () => {
+      const { error } = await admin.from("tenant_compliance_evidence").insert({
+        id: evidenceId,
+        tenant_id: tenantId,
+        storage_bucket: BUCKET,
+        storage_path: storagePath,
+        checksum_sha256: checksum,
+        mime_type: actualMime,
+        size_bytes: bytes.byteLength,
+        uploaded_by_user_id: userResult.user.id,
+      });
+      return !error;
+    },
+    removeUploadedObject: async () => {
+      const { error } = await admin.storage.from(BUCKET).remove([storagePath]);
+      if (error) throw new Error("evidence_cleanup_failed");
+    },
   });
-  if (uploadError) return reply({ error: "Evidence upload failed" }, 502, origin);
-
-  const { error: insertError } = await admin.from("tenant_compliance_evidence").insert({
-    id: evidenceId,
-    tenant_id: tenantId,
-    storage_bucket: BUCKET,
-    storage_path: storagePath,
-    checksum_sha256: checksum,
-    mime_type: actualMime,
-    size_bytes: bytes.byteLength,
-    uploaded_by_user_id: userResult.user.id,
-  });
-  if (insertError) {
-    await admin.storage.from(BUCKET).remove([storagePath]);
+  if (persisted.status === "upload_failed") {
+    return reply({ error: "Evidence upload failed" }, 502, origin);
+  }
+  if (persisted.status === "metadata_failed") {
+    if (persisted.cleanup_failed) {
+      console.error("Compliance evidence orphan cleanup failed", {
+        tenant_id: tenantId,
+        evidence_id: evidenceId,
+      });
+    }
     return reply({ error: "Evidence registration failed" }, 500, origin);
   }
 
