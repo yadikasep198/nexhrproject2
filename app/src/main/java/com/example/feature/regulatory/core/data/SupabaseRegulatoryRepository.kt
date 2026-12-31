@@ -47,8 +47,8 @@ class SupabaseRegulatoryRepository(
    * preventing reuse across tenants, actors, roles, or permission changes.
    * Realtime events explicitly invalidate it before refreshing the screen.
    */
-  fun invalidateSourcesCache() {
-    sourceCache = null
+  suspend fun invalidateSourcesCache() {
+    sourceCacheMutex.withLock { sourceCache = null }
   }
 
   private fun sourceCacheKey(context: RegulatoryContext) = SourceCacheKey(
