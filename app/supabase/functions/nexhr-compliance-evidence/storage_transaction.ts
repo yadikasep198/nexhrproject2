@@ -1,3 +1,10 @@
+export function evidenceStoragePath(tenantId: string, evidenceId: string): string {
+  // Keep the path independent of MIME/extension. Reusing an evidence UUID with
+  // different content types must contend for the same object key, not create
+  // parallel objects that can become orphaned after a metadata uniqueness race.
+  return `${tenantId}/${evidenceId}/evidence`;
+}
+
 export type EvidencePersistResult =
   | { status: "uploaded" }
   | { status: "upload_failed" }
@@ -7,63 +14,33 @@ export type EvidencePersistResult =
 
 export interface EvidencePersistOperations {
   upload: () => Promise<boolean>;
-  uploadedObjectExists: () => Promise<boolean | null>;
+  uploadedObjectMatches: () => Promise<boolean | null>;
   insertMetadata: () => Promise<boolean>;
-  metadataExists: () => Promise<boolean | null>;
+  metadataMatches: () => Promise<boolean | null>;
   removeUploadedObject: () => Promise<void>;
 }
 
-export interface StorageListEntry {
-  name: string;
-  id: string | null;
-}
-
-/** A folder may share the expected name; only entries with a file id prove object existence. */
-export function hasExactStorageObject(
-  entries: readonly StorageListEntry[],
-  expectedName: string,
-): boolean {
-  return entries.some((entry) => entry.id !== null && entry.name === expectedName);
-}
-
-/** Reconcile ambiguous remote writes before taking compensating action. */
 export async function persistEvidence(
   operations: EvidencePersistOperations,
 ): Promise<EvidencePersistResult> {
   let uploadSaved = false;
-  try {
-    uploadSaved = await operations.upload();
-  } catch {
-    uploadSaved = false;
-  }
+  try { uploadSaved = await operations.upload(); } catch { uploadSaved = false; }
 
   if (!uploadSaved) {
-    let objectPresent: boolean | null;
-    try {
-      objectPresent = await operations.uploadedObjectExists();
-    } catch {
-      objectPresent = null;
-    }
-    if (objectPresent === null) return { status: "upload_uncertain" };
-    if (!objectPresent) return { status: "upload_failed" };
+    let objectMatches: boolean | null;
+    try { objectMatches = await operations.uploadedObjectMatches(); } catch { objectMatches = null; }
+    if (objectMatches === null) return { status: "upload_uncertain" };
+    if (!objectMatches) return { status: "upload_failed" };
   }
 
   let metadataSaved = false;
-  try {
-    metadataSaved = await operations.insertMetadata();
-  } catch {
-    metadataSaved = false;
-  }
+  try { metadataSaved = await operations.insertMetadata(); } catch { metadataSaved = false; }
   if (metadataSaved) return { status: "uploaded" };
 
-  let metadataPresent: boolean | null;
-  try {
-    metadataPresent = await operations.metadataExists();
-  } catch {
-    metadataPresent = null;
-  }
-  if (metadataPresent === true) return { status: "uploaded" };
-  if (metadataPresent === null) return { status: "metadata_uncertain" };
+  let metadataMatches: boolean | null;
+  try { metadataMatches = await operations.metadataMatches(); } catch { metadataMatches = null; }
+  if (metadataMatches === true) return { status: "uploaded" };
+  if (metadataMatches === null) return { status: "metadata_uncertain" };
 
   try {
     await operations.removeUploadedObject();

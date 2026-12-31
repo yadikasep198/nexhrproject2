@@ -3,7 +3,7 @@
 // Service-role access is confined to this function, after tenant permission checks.
 
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
-import { hasExactStorageObject, persistEvidence } from "./storage_transaction.ts";
+import { evidenceStoragePath, persistEvidence } from "./storage_transaction.ts";
 
 const URL = Deno.env.get("SUPABASE_URL") ?? "";
 const ANON = Deno.env.get("SUPABASE_ANON_KEY") ?? "";
@@ -37,9 +37,6 @@ function detectMime(bytes: Uint8Array): string | null {
   if (bytes.length >= 12 && new TextDecoder().decode(bytes.slice(0,4)) === "RIFF"
       && new TextDecoder().decode(bytes.slice(8,12)) === "WEBP") return "image/webp";
   return null;
-}
-function extension(mime: string): string {
-  return mime === "application/pdf" ? "pdf" : mime === "image/jpeg" ? "jpg" : mime === "image/png" ? "png" : "webp";
 }
 
 async function readBoundedBody(req: Request, maxBytes: number): Promise<Uint8Array> {
@@ -129,8 +126,13 @@ Deno.serve(async (req: Request) => {
 
   const digest = await crypto.subtle.digest("SHA-256", bytes);
   const checksum = Array.from(new Uint8Array(digest)).map((v) => v.toString(16).padStart(2, "0")).join("");
-  const evidenceId = crypto.randomUUID();
-  const storagePath = `${tenantId}/${evidenceId}/evidence.${extension(actualMime)}`;
+  const requestedEvidenceId = String(form.get("evidence_id") ?? "").trim();
+  if (requestedEvidenceId && !validUuid(requestedEvidenceId)) {
+    return reply({ error: "evidence_id must be a valid UUID" }, 400, origin);
+  }
+  // Clients may retain this UUID and retry after a 503 without creating a second object.
+  const evidenceId = requestedEvidenceId || crypto.randomUUID();
+  const storagePath = evidenceStoragePath(tenantId, evidenceId);
   const admin = createClient(URL, SERVICE, { auth: { persistSession: false, autoRefreshToken: false } });
 
   const persisted = await persistEvidence({
@@ -142,15 +144,15 @@ Deno.serve(async (req: Request) => {
       });
       return !error;
     },
-    uploadedObjectExists: async () => {
-      const folder = `${tenantId}/${evidenceId}`;
-      const expectedName = `evidence.${extension(actualMime)}`;
-      const { data, error } = await admin.storage.from(BUCKET).list(folder, {
-        limit: 10,
-        search: expectedName,
-      });
-      if (error) return null;
-      return hasExactStorageObject(data ?? [], expectedName);
+    uploadedObjectMatches: async () => {
+      const { data, error } = await admin.storage.from(BUCKET).download(storagePath);
+      if (error || !data) return error ? null : false;
+      if (data.size !== bytes.byteLength) return false;
+      const existingBytes = new Uint8Array(await data.arrayBuffer());
+      const existingDigest = await crypto.subtle.digest("SHA-256", existingBytes);
+      const existingChecksum = Array.from(new Uint8Array(existingDigest))
+        .map((v) => v.toString(16).padStart(2, "0")).join("");
+      return existingChecksum === checksum;
     },
     insertMetadata: async () => {
       const { error } = await admin.from("tenant_compliance_evidence").insert({
@@ -165,17 +167,18 @@ Deno.serve(async (req: Request) => {
       });
       return !error;
     },
-    metadataExists: async () => {
+    metadataMatches: async () => {
       const { data, error } = await admin
         .from("tenant_compliance_evidence")
-        .select("id")
+        .select("id, tenant_id, storage_bucket, storage_path, checksum_sha256, mime_type, size_bytes, uploaded_by_user_id")
         .eq("id", evidenceId)
-        .eq("tenant_id", tenantId)
-        .eq("storage_bucket", BUCKET)
-        .eq("storage_path", storagePath)
         .maybeSingle();
       if (error) return null;
-      return data !== null;
+      if (!data) return false;
+      return data.tenant_id === tenantId && data.storage_bucket === BUCKET &&
+        data.storage_path === storagePath && data.checksum_sha256 === checksum &&
+        data.mime_type === actualMime && data.size_bytes === bytes.byteLength &&
+        data.uploaded_by_user_id === userResult.user.id ? true : null;
     },
     removeUploadedObject: async () => {
       const { error } = await admin.storage.from(BUCKET).remove([storagePath]);
@@ -190,14 +193,14 @@ Deno.serve(async (req: Request) => {
       tenant_id: tenantId,
       evidence_id: evidenceId,
     });
-    return reply({ error: "Evidence upload status is being reconciled" }, 503, origin);
+    return reply({ error: "Evidence upload status is being reconciled", evidence_id: evidenceId }, 503, origin);
   }
   if (persisted.status === "metadata_uncertain") {
     console.error("Compliance evidence metadata state is uncertain", {
       tenant_id: tenantId,
       evidence_id: evidenceId,
     });
-    return reply({ error: "Evidence registration status is being reconciled" }, 503, origin);
+    return reply({ error: "Evidence registration status is being reconciled", evidence_id: evidenceId }, 503, origin);
   }
   if (persisted.status === "metadata_failed") {
     if (persisted.cleanup_failed) {
