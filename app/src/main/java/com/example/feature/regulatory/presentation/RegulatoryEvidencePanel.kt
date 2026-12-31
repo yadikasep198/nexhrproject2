@@ -33,7 +33,9 @@ import com.example.feature.regulatory.core.data.RegulatoryEvidenceGateway
 import com.example.feature.regulatory.core.data.RegulatoryEvidenceUploadException
 import com.example.feature.regulatory.core.domain.RegulatoryContext
 import com.example.feature.regulatory.core.domain.RegulatoryPermissions
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import java.util.UUID
 import java.security.MessageDigest
 import org.json.JSONObject
@@ -105,23 +107,26 @@ fun RegulatoryEvidencePanel(
         require(mime in setOf("application/pdf", "image/jpeg", "image/png", "image/webp")) {
           "Pilih file PDF, JPEG, PNG, atau WebP."
         }
-        val bytes = androidContext.contentResolver.openInputStream(uri)?.use { input ->
-          val output = java.io.ByteArrayOutputStream()
-          val buffer = ByteArray(8 * 1024)
-          var total = 0
-          while (true) {
-            val count = input.read(buffer)
-            if (count < 0) break
-            total += count
-            require(total <= 10 * 1024 * 1024) { "Ukuran file melebihi 10 MiB." }
-            output.write(buffer, 0, count)
-          }
-          output.toByteArray()
-        } ?: error("File tidak dapat dibaca.")
+        val (bytes, checksum) = withContext(Dispatchers.IO) {
+          val content = androidContext.contentResolver.openInputStream(uri)?.use { input ->
+            val output = java.io.ByteArrayOutputStream()
+            val buffer = ByteArray(8 * 1024)
+            var total = 0
+            while (true) {
+              val count = input.read(buffer)
+              if (count < 0) break
+              total += count
+              require(total <= 10 * 1024 * 1024) { "Ukuran file melebihi 10 MiB." }
+              output.write(buffer, 0, count)
+            }
+            output.toByteArray()
+          } ?: error("File tidak dapat dibaca.")
+          val digest = MessageDigest.getInstance("SHA-256").digest(content)
+            .joinToString("") { byte -> "%02x".format(byte) }
+          content to digest
+        }
         val safeName = (uri.lastPathSegment?.substringAfterLast('/') ?: "evidence")
           .replace(Regex("[^A-Za-z0-9._-]"), "_").take(100).ifBlank { "evidence" }
-        val checksum = MessageDigest.getInstance("SHA-256").digest(bytes)
-          .joinToString("") { byte -> "%02x".format(byte) }
         val existingPending = pendingUpload
         if (existingPending != null) {
           require(existingPending.checksumSha256 == checksum &&
