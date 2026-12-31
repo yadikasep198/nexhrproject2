@@ -53,10 +53,10 @@ class NexStage1ReadinessTest {
         .map { it.groupValues[1] }
         .toList()
 
-    assertEquals(95, listedSql.size)
+    assertEquals(96, listedSql.size)
     assertEquals(diskSql, listedSql.toSet())
     assertEquals("20261227_inbox_profile_ui01f.sql", listedSql.first())
-    assertEquals("20261231_phase09a_payroll_idempotency_transaction_binding.sql", listedSql.last())
+    assertEquals("20261231_phase09a_payroll_snapshot_approval_lock_serialization.sql", listedSql.last())
     assertTrue(runner.contains("ON_ERROR_STOP=1"))
     assertTrue(runner.contains("--single-transaction"))
     assertTrue(runner.contains("CONFIRM_PRODUCTION_MIGRATION"))
@@ -525,6 +525,20 @@ class NexStage1ReadinessTest {
     ).forEach { assertTrue("Missing R31 safeguard: $it", migration.contains(it)) }
     val runner = resolveRepoFile("supabase/stage1_run_migrations.sh").readText()
     assertTrue(runner.contains("20261231_phase09a_payroll_idempotency_transaction_binding.sql"))
+  }
+
+
+  @Test
+  fun phase09a_r32_payroll_snapshot_creation_serializes_with_approval_and_rejects_locked_periods() {
+    val migration = resolveRepoFile("supabase/migrations/20261231_phase09a_payroll_snapshot_approval_lock_serialization.sql").readText()
+    assertTrue(migration.contains("payroll_runs r WHERE r.id=p_run_id"))
+    assertTrue(migration.contains("FOR UPDATE"))
+    assertTrue(migration.contains("v_run.status IN (''LOCKED'', ''REJECTED'')"))
+    assertTrue(migration.contains("p.is_locked=false"))
+    assertTrue(migration.contains("Payroll run is finalized or its period is locked"))
+    assertTrue(migration.contains("Payroll period is missing, belongs to another tenant, or is already locked"))
+    val runner = resolveRepoFile("supabase/stage1_run_migrations.sh").readText()
+    assertTrue(runner.contains("20261231_phase09a_payroll_snapshot_approval_lock_serialization.sql"))
   }
 
 }
