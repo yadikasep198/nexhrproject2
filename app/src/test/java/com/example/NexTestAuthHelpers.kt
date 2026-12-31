@@ -111,6 +111,7 @@ class FakeConfigurableNexAuthRepository(
     Result.success("Instruksi pemulihan kata sandi dikirim ke $email.")
   },
   var onLogoutCalled: ((allDevices: Boolean) -> Unit)? = null,
+  private val supabaseConfigured: Boolean = true,
 ) : NexAuthRepository {
   override val mode: AuthBackendMode = AuthBackendMode.LIVE_SUPABASE
 
@@ -200,7 +201,7 @@ class FakeConfigurableNexAuthRepository(
   override suspend fun fetchReadiness(): AuthReadinessSnapshot =
     AuthReadinessSnapshot(
       mode = AuthBackendMode.LIVE_SUPABASE,
-      supabaseConfigured = true,
+      supabaseConfigured = supabaseConfigured,
       smtpConfigured = true,
       totpMfaConfigured = true,
       autoProvisionEnabled = false,
@@ -214,6 +215,7 @@ fun createAuthenticatedTestAuthViewModel(
   tenantName: String = "PT Nusantara Digital Grup",
   fullName: String = "Budi Santoso",
   clockMs: () -> Long = { System.currentTimeMillis() },
+  liveSupabaseConfigured: Boolean = true,
 ): UnifiedAuthViewModel {
   val session =
     buildTestAuthSession(
@@ -225,6 +227,7 @@ fun createAuthenticatedTestAuthViewModel(
   val fakeRepo =
     FakeConfigurableNexAuthRepository(
       restoreResult = AuthenticationState.Authenticated(session),
+      supabaseConfigured = liveSupabaseConfigured,
     )
   val store = InMemoryEncryptedAuthSessionStore()
   store.saveActiveSession(session)
