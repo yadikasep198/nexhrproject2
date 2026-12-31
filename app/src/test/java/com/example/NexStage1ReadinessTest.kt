@@ -53,10 +53,10 @@ class NexStage1ReadinessTest {
         .map { it.groupValues[1] }
         .toList()
 
-    assertEquals(106, listedSql.size)
+    assertEquals(107, listedSql.size)
     assertEquals(diskSql, listedSql.toSet())
     assertEquals("20261227_inbox_profile_ui01f.sql", listedSql.first())
-    assertEquals("20261231_phase09a_payroll_bpjs_rate_guard_matcher_fix.sql", listedSql.last())
+    assertEquals("20261231_phase09a_payroll_fk_index_and_policy_optimization.sql", listedSql.last())
     assertTrue(runner.contains("ON_ERROR_STOP=1"))
     assertTrue(runner.contains("--single-transaction"))
     assertTrue(runner.contains("CONFIRM_PRODUCTION_MIGRATION"))
@@ -671,6 +671,21 @@ class NexStage1ReadinessTest {
     assertTrue(migration.contains("SECURITY INVOKER"))
     val runner = resolveRepoFile("supabase/stage1_run_migrations.sh").readText()
     assertTrue(runner.contains("20261231_phase09a_payroll_bpjs_rate_guard_matcher_fix.sql"))
+  }
+
+
+  @Test
+  fun phase09a_r43_payroll_fk_indexes_and_rls_policies_are_optimized() {
+    val migration = resolveRepoFile("supabase/migrations/20261231_phase09a_payroll_fk_index_and_policy_optimization.sql").readText()
+    assertTrue(migration.contains("idx_payroll_runs_tenant_period"))
+    assertTrue(migration.contains("idx_payroll_input_snapshots_tenant_employee"))
+    assertTrue(migration.contains("DROP CONSTRAINT IF EXISTS payroll_run_items_employee_id_fkey"))
+    assertTrue(migration.contains("CREATE POLICY p_pcv_insert"))
+    assertTrue(migration.contains("CREATE POLICY p_pcv_update"))
+    assertTrue(migration.contains("(SELECT auth.jwt())"))
+    assertTrue(migration.contains("(SELECT auth.uid())"))
+    val runner = resolveRepoFile("supabase/stage1_run_migrations.sh").readText()
+    assertTrue(runner.contains("20261231_phase09a_payroll_fk_index_and_policy_optimization.sql"))
   }
 
 }
