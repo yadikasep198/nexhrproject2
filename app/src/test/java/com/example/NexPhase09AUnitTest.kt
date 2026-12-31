@@ -120,6 +120,26 @@ class NexPhase09AUnitTest {
   }
 
   @Test
+  fun live_regulatory_context_uses_only_server_resolved_membership_permissions() {
+    val restrictedHrContext = RegulatoryContext(
+      tenantId = "tenant-nex-demo",
+      companyName = "PT NexHR",
+      actorId = "u-hr",
+      actorName = "HR",
+      role = NexRole.HR_MANAGER,
+      permissions = setOf(RegulatoryPermissions.POLICY_ANNOUNCEMENT_VIEW),
+    )
+    assertFalse(restrictedHrContext.canAccessInternalHub)
+    assertFalse(restrictedHrContext.canVerifySource)
+    assertTrue(restrictedHrContext.hasPermission(RegulatoryPermissions.POLICY_ANNOUNCEMENT_VIEW))
+
+    // A missing/empty server permission list must not fall back to role-derived grants.
+    val missingPermissionsContext = restrictedHrContext.copy(permissions = emptySet())
+    assertFalse(missingPermissionsContext.canAccessInternalHub)
+    assertFalse(missingPermissionsContext.canViewConfidentialAssessments)
+  }
+
+  @Test
   fun discrepancy_claim_without_sufficient_evidence_is_blocked() = runTest {
     val repo = PreviewRegulatoryRepository()
     val attempt = repo.updateImpactStatus(hrMgrCtx, "imp-att-01", ImpactReviewStatus.PERLU_TINDAKAN)
