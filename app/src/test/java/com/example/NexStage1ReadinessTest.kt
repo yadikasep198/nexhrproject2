@@ -53,10 +53,10 @@ class NexStage1ReadinessTest {
         .map { it.groupValues[1] }
         .toList()
 
-    assertEquals(98, listedSql.size)
+    assertEquals(99, listedSql.size)
     assertEquals(diskSql, listedSql.toSet())
     assertEquals("20261227_inbox_profile_ui01f.sql", listedSql.first())
-    assertEquals("20261231_phase09a_payroll_period_snapshot_row_lock.sql", listedSql.last())
+    assertEquals("20261231_phase09a_payroll_snapshot_server_hash_and_state_guard.sql", listedSql.last())
     assertTrue(runner.contains("ON_ERROR_STOP=1"))
     assertTrue(runner.contains("--single-transaction"))
     assertTrue(runner.contains("CONFIRM_PRODUCTION_MIGRATION"))
@@ -566,6 +566,19 @@ class NexStage1ReadinessTest {
     assertTrue(migration.contains("payroll_run then payroll_period"))
     val runner = resolveRepoFile("supabase/stage1_run_migrations.sh").readText()
     assertTrue(runner.contains("20261231_phase09a_payroll_period_snapshot_row_lock.sql"))
+  }
+
+
+  @Test
+  fun phase09a_r35_payroll_snapshot_hash_is_verified_server_side_and_state_is_gated() {
+    val migration = resolveRepoFile("supabase/migrations/20261231_phase09a_payroll_snapshot_server_hash_and_state_guard.sql").readText()
+    assertTrue(migration.contains("extensions.digest(convert_to(p_input_payload::text, ''UTF8''), ''sha256'')"))
+    assertTrue(migration.contains("canonical JSONB payload"))
+    assertTrue(migration.contains("jsonb_typeof(p_input_payload)"))
+    assertTrue(migration.contains("v_run.status NOT IN (''DRAFT'', ''CALCULATING'', ''VALIDATION_REQUIRED'')"))
+    assertTrue(migration.contains("length(p_idempotency_key) > 200"))
+    val runner = resolveRepoFile("supabase/stage1_run_migrations.sh").readText()
+    assertTrue(runner.contains("20261231_phase09a_payroll_snapshot_server_hash_and_state_guard.sql"))
   }
 
 }
