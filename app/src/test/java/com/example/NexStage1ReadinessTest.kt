@@ -53,10 +53,10 @@ class NexStage1ReadinessTest {
         .map { it.groupValues[1] }
         .toList()
 
-    assertEquals(123, listedSql.size)
+    assertEquals(124, listedSql.size)
     assertEquals(diskSql, listedSql.toSet())
     assertEquals("20261227_inbox_profile_ui01f.sql", listedSql.first())
-    assertEquals("20261231_phase09a_remove_duplicate_indexes.sql", listedSql.last())
+    assertEquals("20261231_phase09a_tenant_wide_admin_rpc_scope_hardening.sql", listedSql.last())
     assertTrue(runner.contains("ON_ERROR_STOP=1"))
     assertTrue(runner.contains("--single-transaction"))
     assertTrue(runner.contains("CONFIRM_PRODUCTION_MIGRATION"))
@@ -745,6 +745,23 @@ class NexStage1ReadinessTest {
     assertTrue(runner.contains("20261231_phase09a_revoke_unused_direct_api_table_grants.sql"))
     assertTrue(runner.contains("20261231_phase09a_remove_permissive_tenant_read_bypasses.sql"))
     assertTrue(runner.contains("20261231_phase09a_remove_duplicate_indexes.sql"))
+  }
+
+  @Test
+  fun phase09a_r61_tenant_admin_rpcs_require_tenant_wide_membership_scope() {
+    val migration = resolveRepoFile("supabase/migrations/20261231_phase09a_tenant_wide_admin_rpc_scope_hardening.sql").readText()
+    listOf(
+      "rpc_assign_reporting_line",
+      "rpc_create_tenant_invitation",
+      "rpc_manage_employee_account_link",
+      "rpc_manage_tenant_membership_status",
+      "rpc_revoke_membership_access",
+      "rpc_decide_privileged_operation",
+      "rpc_upsert_tenant_localization",
+    ).forEach { assertTrue("Missing tenant-wide RPC hardening for $it", migration.contains("'$it'")) }
+    assertTrue(migration.contains("public.rpc_check_tenant_wide_permission("))
+    assertTrue(migration.contains("v_count <> cardinality(v_targets)"))
+    assertFalse(migration.contains("public.has_tenant_permission("))
   }
 
 }
