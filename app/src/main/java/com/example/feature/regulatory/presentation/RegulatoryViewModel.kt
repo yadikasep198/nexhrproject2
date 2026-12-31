@@ -3,7 +3,6 @@ package com.example.feature.regulatory.presentation
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.core.model.NexRole
-import com.example.feature.regulatory.core.data.PreviewRegulatoryRepository
 import com.example.feature.regulatory.core.domain.ImpactReviewStatus
 import com.example.feature.regulatory.core.domain.RegulatoryActionItem
 import com.example.feature.regulatory.core.domain.RegulatoryAnalysisRecord
@@ -19,6 +18,9 @@ import com.example.feature.regulatory.core.domain.RegulatoryRepository
 import com.example.feature.regulatory.core.domain.RegulatorySourceRecord
 import com.example.feature.regulatory.core.domain.UnavailableBackendAnalysisService
 import com.example.feature.regulatory.core.domain.VerificationStatus
+import kotlinx.coroutines.async
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -29,11 +31,12 @@ data class RegulatoryUiState(
   val isLoading: Boolean = false,
   val context: RegulatoryContext =
     RegulatoryContext(
-      tenantId = "tenant-nex-demo",
-      companyName = "PT NexHR Nusantara",
-      actorId = "usr-hr-01",
-      actorName = "Ratna Dewi",
-      role = NexRole.HR_MANAGER,
+      tenantId = "",
+      companyName = "",
+      actorId = "",
+      actorName = "",
+      role = NexRole.EMPLOYEE,
+      permissions = emptySet(),
     ),
   val metrics: RegulatoryDashboardMetrics? = null,
   val sources: List<RegulatorySourceRecord> = emptyList(),
@@ -48,45 +51,117 @@ data class RegulatoryUiState(
   val feedbackMessage: String? = null,
 )
 
+private data class RegulatoryRefreshResults(
+  val sources: Result<List<RegulatorySourceRecord>>,
+  val changes: Result<List<RegulatoryChangeEvent>>,
+  val analyses: Result<List<RegulatoryAnalysisRecord>>,
+  val impacts: Result<List<RegulatoryImpactAssessment>>,
+  val actions: Result<List<RegulatoryActionItem>>,
+  val notifications: Result<List<RegulatoryNotificationItem>>,
+  val audits: Result<List<RegulatoryAuditEntry>>,
+)
+
 class RegulatoryViewModel(
-  private val repository: RegulatoryRepository = PreviewRegulatoryRepository(),
+  private val repository: RegulatoryRepository,
   private val analysisService: RegulatoryAnalysisService = UnavailableBackendAnalysisService(),
 ) : ViewModel() {
 
   private val _uiState = MutableStateFlow(RegulatoryUiState())
   val uiState: StateFlow<RegulatoryUiState> = _uiState.asStateFlow()
+  private var refreshJob: Job? = null
 
   fun setContext(context: RegulatoryContext) {
-    _uiState.update { it.copy(context = context, accessDeniedMessage = null) }
+    val previous = _uiState.value.context
+    val securityBoundaryChanged =
+      previous.tenantId != context.tenantId ||
+        previous.actorId != context.actorId ||
+        previous.role != context.role ||
+        previous.permissions != context.permissions
+    if (securityBoundaryChanged) {
+      refreshJob?.cancel()
+      _uiState.update {
+        it.copy(
+          context = context,
+          isLoading = false,
+          metrics = null,
+          sources = emptyList(),
+          changeEvents = emptyList(),
+          analyses = emptyList(),
+          impacts = emptyList(),
+          actions = emptyList(),
+          notifications = emptyList(),
+          auditLogs = emptyList(),
+          accessDeniedMessage = null,
+          feedbackMessage = null,
+        )
+      }
+    } else {
+      _uiState.update { it.copy(context = context, accessDeniedMessage = null) }
+    }
     refreshAll()
   }
 
   fun refreshAll() {
     val ctx = _uiState.value.context
-    if (!ctx.canAccessInternalHub) {
+    if (!ctx.canAccessInternalHub || ctx.tenantId.isBlank()) {
+      refreshJob?.cancel()
       _uiState.update {
         it.copy(
           isLoading = false,
-          accessDeniedMessage = "Penilaian regulasi internal hanya untuk peran berwenang. Karyawan hanya melihat pengumuman kebijakan resmi perusahaan di Kotak Masuk.",
+          accessDeniedMessage = "Sesi tenant atau izin Regulatory tidak tersedia. Silakan masuk kembali atau hubungi administrator perusahaan.",
           sources = emptyList(),
           impacts = emptyList(),
           actions = emptyList(),
           analyses = emptyList(),
+          changeEvents = emptyList(),
+          notifications = emptyList(),
+          auditLogs = emptyList(),
           metrics = null,
         )
       }
       return
     }
-    viewModelScope.launch {
+    refreshJob?.cancel()
+    refreshJob = viewModelScope.launch {
       _uiState.update { it.copy(isLoading = true, accessDeniedMessage = null) }
-      val metrics = repository.loadDashboardMetrics(ctx).getOrNull()
-      val sources = repository.loadSources(ctx, _uiState.value.selectedCategory).getOrDefault(emptyList())
-      val changes = repository.loadChangeEvents(ctx).getOrDefault(emptyList())
-      val analyses = repository.loadAnalyses(ctx).getOrDefault(emptyList())
-      val impacts = repository.loadImpacts(ctx).getOrDefault(emptyList())
-      val actions = repository.loadActions(ctx).getOrDefault(emptyList())
-      val notifs = repository.loadNotifications(ctx).getOrDefault(emptyList())
-      val audits = repository.loadAuditLogs(ctx).getOrDefault(emptyList())
+      val results = coroutineScope {
+        val sources = async { repository.loadSources(ctx, _uiState.value.selectedCategory) }
+        val changes = async { repository.loadChangeEvents(ctx) }
+        val analyses = async { repository.loadAnalyses(ctx) }
+        val impacts = async { repository.loadImpacts(ctx) }
+        val actions = async { repository.loadActions(ctx) }
+        val notifications = async { repository.loadNotifications(ctx) }
+        val audits = async { repository.loadAuditLogs(ctx) }
+        RegulatoryRefreshResults(
+          sources = sources.await(),
+          changes = changes.await(),
+          analyses = analyses.await(),
+          impacts = impacts.await(),
+          actions = actions.await(),
+          notifications = notifications.await(),
+          audits = audits.await(),
+        )
+      }
+      val sources = results.sources.getOrDefault(emptyList())
+      val changes = results.changes.getOrDefault(emptyList())
+      val analyses = results.analyses.getOrDefault(emptyList())
+      val impacts = results.impacts.getOrDefault(emptyList())
+      val actions = results.actions.getOrDefault(emptyList())
+      val notifications = results.notifications.getOrDefault(emptyList())
+      val audits = results.audits.getOrDefault(emptyList())
+      val today = java.time.LocalDate.now().toString()
+      val metrics = RegulatoryDashboardMetrics(
+        totalRegistered = sources.size,
+        verifiedCount = sources.count { it.verificationStatus == VerificationStatus.VERIFIED },
+        pendingVerificationCount = sources.count { it.verificationStatus == VerificationStatus.PENDING_VERIFICATION || it.verificationStatus == VerificationStatus.NEEDS_REVERIFICATION },
+        recentlyChangedCount = changes.size,
+        requiringReviewCount = impacts.count { it.status == ImpactReviewStatus.BELUM_DINILAI || it.status == ImpactReviewStatus.PERLU_DITINJAU },
+        openActionsCount = actions.count { !it.isApproved },
+        completedReviewsCount = impacts.count { it.status == ImpactReviewStatus.SELESAI_DIVERIFIKASI },
+        upcomingEffectiveCount = sources.count { it.effectiveDateIso >= today },
+        isPreviewData = false,
+      )
+      val firstFailure = listOf(results.sources, results.changes, results.analyses, results.impacts, results.actions, results.notifications, results.audits).firstNotNullOfOrNull { it.exceptionOrNull()?.message }
       _uiState.update {
         it.copy(
           isLoading = false,
@@ -96,8 +171,9 @@ class RegulatoryViewModel(
           analyses = analyses,
           impacts = impacts,
           actions = actions,
-          notifications = notifs,
+          notifications = notifications,
           auditLogs = audits,
+          feedbackMessage = firstFailure,
         )
       }
     }

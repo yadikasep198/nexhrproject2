@@ -61,8 +61,7 @@ import com.example.feature.hr.organization.presentation.HrOrganizationScreen
 import com.example.feature.hr.processes.presentation.HrProcessesScreen
 import com.example.feature.profile.presentation.EmployeeProfileScreen
 import com.example.feature.profile.presentation.ProfileViewModel
-import com.example.feature.regulatory.core.domain.RegulatoryContext
-import com.example.feature.regulatory.presentation.RegulatoryIntelligenceScreen
+import com.example.feature.regulatory.presentation.RegulatoryLiveHost
 import com.example.feature.workforce.core.domain.WorkforceContext
 import com.example.feature.workforce.presentation.WorkforceIntelligenceScreen
 import com.example.feature.anomaly.core.domain.AnomalyContext
@@ -383,15 +382,8 @@ fun HrAppShell(
     }
   }
   if (showRegulatoryHub) {
-    RegulatoryIntelligenceScreen(
-      context =
-        RegulatoryContext(
-          tenantId = state.context.tenantId,
-          companyName = state.context.companyName,
-          actorId = state.context.actorEmployeeId,
-          actorName = state.context.actorName,
-          role = state.context.activeRole,
-        ),
+    RegulatoryLiveHost(
+      authViewModel = authViewModel,
       onBack = { showRegulatoryHub = false },
     )
   }

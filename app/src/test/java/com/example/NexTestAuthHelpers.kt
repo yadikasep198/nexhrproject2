@@ -22,6 +22,8 @@ import com.example.core.auth.TenantMembershipRecord
 import com.example.core.auth.UnifiedAuthSession
 import com.example.core.auth.UnifiedIamEngine
 import com.example.core.auth.AuthClientSurface
+import com.example.core.auth.SupabaseGoTrueContract
+import com.example.core.network.SupabaseConfig
 import com.example.core.model.NexRole
 import com.example.feature.auth.presentation.UnifiedAuthViewModel
 
@@ -68,6 +70,10 @@ fun buildTestAuthSession(
       linkedEmployeeId = linkedEmployeeId,
       lifecycleState = lifecycleState,
       permissionEpoch = permissionEpoch,
+      // Test sessions must mirror the server-resolved membership permission codes.
+      // Auth now filters role permissions against this authoritative set; leaving it
+      // empty correctly produces a permissionless session and blocks dashboard routing.
+      permissionCodes = Phase01BPermissionCodes.codesForRole(role),
     )
   val permissions =
     Phase01BPermissionCodes.codesForRole(role).mapNotNull { code ->
@@ -111,9 +117,9 @@ class FakeConfigurableNexAuthRepository(
     Result.success("Instruksi pemulihan kata sandi dikirim ke $email.")
   },
   var onLogoutCalled: ((allDevices: Boolean) -> Unit)? = null,
+  private val supabaseConfigured: Boolean = true,
+  override val mode: AuthBackendMode = AuthBackendMode.LIVE_SUPABASE,
 ) : NexAuthRepository {
-  override val mode: AuthBackendMode = AuthBackendMode.LIVE_SUPABASE
-
   var restoreCalls: Int = 0
   var signInCalls: Int = 0
   var refreshCalls: Int = 0
@@ -200,7 +206,7 @@ class FakeConfigurableNexAuthRepository(
   override suspend fun fetchReadiness(): AuthReadinessSnapshot =
     AuthReadinessSnapshot(
       mode = AuthBackendMode.LIVE_SUPABASE,
-      supabaseConfigured = true,
+      supabaseConfigured = supabaseConfigured,
       smtpConfigured = true,
       totpMfaConfigured = true,
       autoProvisionEnabled = false,
@@ -214,6 +220,7 @@ fun createAuthenticatedTestAuthViewModel(
   tenantName: String = "PT Nusantara Digital Grup",
   fullName: String = "Budi Santoso",
   clockMs: () -> Long = { System.currentTimeMillis() },
+  liveSupabaseConfigured: Boolean = true,
 ): UnifiedAuthViewModel {
   val session =
     buildTestAuthSession(
@@ -225,6 +232,8 @@ fun createAuthenticatedTestAuthViewModel(
   val fakeRepo =
     FakeConfigurableNexAuthRepository(
       restoreResult = AuthenticationState.Authenticated(session),
+      supabaseConfigured = liveSupabaseConfigured,
+      mode = if (liveSupabaseConfigured) AuthBackendMode.LIVE_SUPABASE else AuthBackendMode.BLOCKED_NOT_CONFIGURED,
     )
   val store = InMemoryEncryptedAuthSessionStore()
   store.saveActiveSession(session)
@@ -235,5 +244,9 @@ fun createAuthenticatedTestAuthViewModel(
     authRepository = fakeRepo,
     encryptedSessionStore = store,
     startInInitializingState = true,
+    // CI may have real Supabase secrets; tests explicitly keep the preview auth contract offline.
+    goTrueContract = SupabaseGoTrueContract.buildContract(
+      SupabaseConfig(projectUrl = "", publishableAnonKey = ""),
+    ),
   )
 }

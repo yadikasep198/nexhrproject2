@@ -21,70 +21,12 @@ class NexPhase10JLaunchReadinessTest {
 
   @Test
   fun phase10j_topological_migration_order_has_zero_unresolved_dependencies_and_full_rls() {
+    val runner = resolveFile("supabase/stage1_run_migrations.sh").readText()
     val orderedFiles =
-      listOf(
-        "20261227_inbox_profile_ui01f.sql",
-        "20261227_leave_management_ui01e.sql",
-        "20261227_supervisor_operations_ui02.sql",
-        "20261227_tenant_owner_admin_ui06.sql",
-        "20261227_manager_workforce_ui03.sql",
-        "20261227_hr_admin_manager_ui04.sql",
-        "20261227_payroll_finance_ui05.sql",
-        "20261227_regulatory_intelligence_ui09a.sql",
-        "20261227_payroll_explainability_09b.sql",
-        "20261227_workforce_intelligence_09c.sql",
-        "20261227_universal_workflow_09d.sql",
-        "20261227_ai_copilot_09e.sql",
-        "20261227_anomaly_fraud_detection_09f.sql",
-        "20261227_employee_experience_09g.sql",
-        "20261227_phase07_security_hardening.sql",
-        "20261227_phase10a_post_audit_remediation.sql",
-        "20261228_phase10c_tenant_lifecycle.sql",
-        "20261228_phase10d_subscription_billing.sql",
-        "20261228_phase10e_enterprise_governance.sql",
-        "20261228_phase10f_onboarding_support.sql",
-        "20261228_phase10g_indonesian_readiness.sql",
-        "20261228_phase10h_operational_readiness.sql",
-        "20261228_phase00_org_builder_foundation.sql",
-        "20261228_phase01_core_hr_lifecycle.sql",
-        "20261228_phase01a_unified_iam.sql",
-        "20261228_phase01b_auth_backend_completion.sql",
-        "20261229_phase02a_attendance_core_engine.sql",
-        "20261229_phase02b_gps_geofencing_engine.sql",
-        "20261229_phase02c_selfie_identity_verification.sql",
-        "20261229_phase02d_shift_time_tracking.sql",
-        "20261229_phase02e_late_early_absence_engine.sql",
-        "20261230_enterprise_smart_geofencing.sql",
-        "20261230_phase02f_overtime_management.sql",
-        "20261230_phase03a_leave_management.sql",
-        "20261230_phase03a_leave_management_remediation.sql",
-        "20261231_security_invoker_workforce_summary.sql",
-        "20261231_restrict_anon_security_definer_functions.sql",
-        "20261231_harden_security_definer_search_paths.sql",
-        "20261231_phase02_attendance_idempotency_tenant_guard.sql",
-        "20261231_phase02d_overtime_idempotency_owner_guard.sql",
-        "20261231_phase02d_shift_month_batch.sql",
-        "20261231_enable_tenant_app_realtime_publication.sql",
-        "20261231_phase02f_remove_legacy_overtime_select_policy.sql",
-        "20261231_phase02f_overtime_work_done_and_drafts.sql",
-        "20261231_phase02f_verified_overtime_policy_enforcement.sql",
-        "20261231_phase02f_overtime_policy_scope_guard.sql",
-        "20261231_phase02f_overtime_quota_serialization.sql",
-        "20261231_phase09a_indonesia_labor_compliance_foundation.sql",
-        "20261231_phase09a_tenant_scope_and_effective_dates.sql",
-        "20261231_phase09a_immutable_legal_obligations.sql",
-        "20261231_phase09a_legal_verification_rpc.sql",
-        "20261231_phase09a_compliance_evidence_guard.sql",
-        "20261231_phase03a_leave_production_hardening.sql",
-        "20261231_phase03b_leave_balance_policy_engine.sql",
-        "20261231_phase03b_realtime_and_modify_sync.sql",
-        "20261231_phase03c_workforce_scheduling_engine.sql",
-        "20261231_phase03d_holiday_availability_engine.sql",
-        "20261231_phase03e_workforce_planning_engine.sql",
-        "20261231_phase03f_workforce_analytics_engine.sql",
-        "20261231_phase03g_performance_kpi_engine.sql",
-        "20261231_phase03h_learning_development_engine.sql",
-      )
+      Regex(""""(2026\d+_[^"]+\.sql)"""")
+        .findAll(runner)
+        .map { it.groupValues[1] }
+        .toList()
 
     val migrationsDir = resolveFile("supabase/migrations")
     val diskFiles = migrationsDir.listFiles { f -> f.extension == "sql" }?.map { it.name }?.toSet().orEmpty()

@@ -10,7 +10,9 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import com.example.core.designsystem.theme.NexHRTheme
 import com.example.core.model.NexRole
+import com.example.feature.regulatory.core.data.PreviewRegulatoryRepository
 import com.example.feature.regulatory.core.domain.RegulatoryContext
+import com.example.feature.regulatory.presentation.RegulatoryViewModel
 import com.example.feature.regulatory.presentation.RegulatoryIntelligenceScreen
 import org.junit.Rule
 import org.junit.Test
@@ -29,7 +31,7 @@ class NexPhase09AComposeTest {
     val ctx = RegulatoryContext("tenant-nex-demo", "PT NexHR Nusantara", "u-hr-mgr", "Ratna Dewi", NexRole.HR_MANAGER)
     composeTestRule.setContent {
       NexHRTheme {
-        RegulatoryIntelligenceScreen(context = ctx)
+        RegulatoryIntelligenceScreen(context = ctx, viewModel = RegulatoryViewModel(repository = PreviewRegulatoryRepository()))
       }
     }
     composeTestRule.waitForIdle()
@@ -61,7 +63,7 @@ class NexPhase09AComposeTest {
     val empCtx = RegulatoryContext("tenant-nex-demo", "PT NexHR Nusantara", "u-emp", "Budi Santoso", NexRole.EMPLOYEE)
     composeTestRule.setContent {
       NexHRTheme {
-        RegulatoryIntelligenceScreen(context = empCtx)
+        RegulatoryIntelligenceScreen(context = empCtx, viewModel = RegulatoryViewModel(repository = PreviewRegulatoryRepository()))
       }
     }
     composeTestRule.waitForIdle()

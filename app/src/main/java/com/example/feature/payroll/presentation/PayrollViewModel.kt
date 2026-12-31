@@ -4,8 +4,6 @@ import androidx.compose.runtime.Immutable
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.core.model.NexRole
-import com.example.feature.attendance.data.AttendancePreviewSeed
-import com.example.feature.payroll.core.data.PreviewPayrollRepository
 import com.example.feature.payroll.core.domain.ComponentCategory
 import com.example.feature.payroll.core.domain.EmployeePayrollProfile
 import com.example.feature.payroll.core.domain.PaymentBatch
@@ -28,6 +26,10 @@ import com.example.feature.payroll.core.domain.SafeFormulaType
 import com.example.feature.payroll.core.domain.SalaryComponentDef
 import com.example.feature.payroll.core.domain.ThrRecord
 import java.math.BigDecimal
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.async
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -39,14 +41,16 @@ data class PayrollUiState(
   val isLoading: Boolean = false,
   val context: PayrollContext =
     PayrollContext(
-      tenantId = AttendancePreviewSeed.TENANT_ID,
-      companyId = "comp-nusantara-01",
-      companyName = "PT Nusantara Digital Grup",
-      actorEmployeeId = "emp-payroll-maya",
-      actorName = "Maya Wijaya",
-      activeRole = NexRole.PAYROLL_ADMIN,
+      tenantId = "",
+      companyId = "",
+      companyName = "",
+      actorEmployeeId = "",
+      actorName = "",
+      activeRole = NexRole.EMPLOYEE,
       persona = PayrollPersona.PAYROLL_ADMIN,
-      permissions = PayrollPermissions.defaultPayrollAdminPermissions,
+      scopedBranchIds = emptySet(),
+      permissions = emptySet(),
+      isCompanyWideScope = false,
     ),
   val summary: PayrollDashboardSummary? = null,
   val periods: List<PayrollPeriod> = emptyList(),
@@ -63,21 +67,44 @@ data class PayrollUiState(
   val auditEntries: List<PayrollAuditEntry> = emptyList(),
   val regulatoryEntries: List<PayrollRegulatoryEntry> = emptyList(),
   val feedbackMessage: String? = null,
+  val loadErrors: List<String> = emptyList(),
 )
 
+private fun PayrollUiState.clearTenantBoundData(): PayrollUiState =
+  copy(
+    summary = null,
+    periods = emptyList(),
+    runs = emptyList(),
+    paymentBatches = emptyList(),
+    components = emptyList(),
+    profiles = emptyList(),
+    thrRecords = emptyList(),
+    reimbursements = emptyList(),
+    corrections = emptyList(),
+    accountingLines = emptyList(),
+    reports = emptyList(),
+    auditEntries = emptyList(),
+    regulatoryEntries = emptyList(),
+    selectedEmployeeBreakdown = null,
+    loadErrors = emptyList(),
+  )
+
 class PayrollViewModel(
-  private val repository: PayrollRepository = PreviewPayrollRepository(),
-  initialContext: PayrollContext = PayrollUiState().context,
+  private val repository: PayrollRepository,
+  initialContext: PayrollContext,
+  private val allowPersonaSimulation: Boolean = false,
 ) : ViewModel() {
 
   private val _uiState = MutableStateFlow(PayrollUiState(context = initialContext))
   val uiState: StateFlow<PayrollUiState> = _uiState.asStateFlow()
+  private var refreshJob: Job? = null
 
   init {
     refreshAll()
   }
 
   fun applyPersona(persona: PayrollPersona) {
+    if (!allowPersonaSimulation) return
     val newCtx =
       when (persona) {
         PayrollPersona.PAYROLL_ADMIN ->
@@ -105,7 +132,7 @@ class PayrollViewModel(
             permissions = PayrollPermissions.defaultPayrollApproverPermissions,
           )
       }
-    _uiState.update { it.copy(context = newCtx, selectedEmployeeBreakdown = null) }
+    _uiState.update { it.copy(context = newCtx).clearTenantBoundData() }
     refreshAll()
   }
 
@@ -117,39 +144,131 @@ class PayrollViewModel(
     }
   }
 
+  private suspend fun <T> loadSafely(block: suspend () -> Result<T>): Result<T> =
+    try {
+      block()
+    } catch (cancelled: CancellationException) {
+      throw cancelled
+    } catch (error: Exception) {
+      Result.failure(error)
+    }
+
   fun refreshAll() {
     val ctx = _uiState.value.context
-    viewModelScope.launch {
-      _uiState.update { it.copy(isLoading = true) }
-      val summary = repository.getDashboardSummary(ctx).getOrNull()
-      val periods = repository.getPeriods(ctx).getOrDefault(emptyList())
-      val runs = repository.getRuns(ctx).getOrDefault(emptyList())
-      val batches = repository.getPaymentBatches(ctx).getOrDefault(emptyList())
-      val components = repository.getComponents(ctx).getOrDefault(emptyList())
-      val profiles = repository.getProfiles(ctx).getOrDefault(emptyList())
-      val thrs = repository.getThrRecords(ctx).getOrDefault(emptyList())
-      val rmbs = repository.getReimbursements(ctx).getOrDefault(emptyList())
-      val cors = repository.getCorrections(ctx).getOrDefault(emptyList())
-      val acc = repository.getAccountingJournal(ctx).getOrDefault(emptyList())
-      val rps = repository.getReports(ctx).getOrDefault(emptyList())
-      val aud = repository.getAuditEntries(ctx).getOrDefault(emptyList())
-      val regs = repository.getRegulatoryEntries(ctx).getOrDefault(emptyList())
+    refreshJob?.cancel()
+    refreshJob = viewModelScope.launch {
+      if (ctx.tenantId.isBlank()) {
+        _uiState.update {
+          it.clearTenantBoundData().copy(
+            isLoading = false,
+            loadErrors = listOf("Tenant Payroll belum tersedia. Data tidak dimuat."),
+          )
+        }
+        return@launch
+      }
+
+      _uiState.update { it.copy(isLoading = true, loadErrors = emptyList()) }
+
+      data class RefreshResults(
+        val summary: Result<PayrollDashboardSummary>,
+        val periods: Result<List<PayrollPeriod>>,
+        val runs: Result<List<PayrollRunRecord>>,
+        val batches: Result<List<PaymentBatch>>,
+        val components: Result<List<SalaryComponentDef>>,
+        val profiles: Result<List<EmployeePayrollProfile>>,
+        val thrs: Result<List<ThrRecord>>,
+        val reimbursements: Result<List<ReimbursementClaim>>,
+        val corrections: Result<List<PayrollCorrectionRequest>>,
+        val accounting: Result<List<PayrollAccountingLine>>,
+        val reports: Result<List<PayrollReportDefinition>>,
+        val audit: Result<List<PayrollAuditEntry>>,
+        val regulatory: Result<List<PayrollRegulatoryEntry>>,
+      )
+
+      val results = coroutineScope {
+        val summary = async { loadSafely { repository.getDashboardSummary(ctx) } }
+        val periods = async { loadSafely { repository.getPeriods(ctx) } }
+        val runs = async { loadSafely { repository.getRuns(ctx) } }
+        val batches = async { loadSafely { repository.getPaymentBatches(ctx) } }
+        val components = async { loadSafely { repository.getComponents(ctx) } }
+        val profiles = async { loadSafely { repository.getProfiles(ctx) } }
+        val thrs = async { loadSafely { repository.getThrRecords(ctx) } }
+        val reimbursements = async { loadSafely { repository.getReimbursements(ctx) } }
+        val corrections = async { loadSafely { repository.getCorrections(ctx) } }
+        val accounting = async { loadSafely { repository.getAccountingJournal(ctx) } }
+        val reports = async { loadSafely { repository.getReports(ctx) } }
+        val audit = async { loadSafely { repository.getAuditEntries(ctx) } }
+        val regulatory = async { loadSafely { repository.getRegulatoryEntries(ctx) } }
+        RefreshResults(
+          summary = summary.await(),
+          periods = periods.await(),
+          runs = runs.await(),
+          batches = batches.await(),
+          components = components.await(),
+          profiles = profiles.await(),
+          thrs = thrs.await(),
+          reimbursements = reimbursements.await(),
+          corrections = corrections.await(),
+          accounting = accounting.await(),
+          reports = reports.await(),
+          audit = audit.await(),
+          regulatory = regulatory.await(),
+        )
+      }
+      val summaryResult = results.summary
+      val periodsResult = results.periods
+      val runsResult = results.runs
+      val batchesResult = results.batches
+      val componentsResult = results.components
+      val profilesResult = results.profiles
+      val thrsResult = results.thrs
+      val reimbursementsResult = results.reimbursements
+      val correctionsResult = results.corrections
+      val accountingResult = results.accounting
+      val reportsResult = results.reports
+      val auditResult = results.audit
+      val regulatoryResult = results.regulatory
+
+      val failures = listOf(
+        "Ringkasan payroll" to summaryResult,
+        "Periode payroll" to periodsResult,
+        "Payroll run" to runsResult,
+        "Pembayaran" to batchesResult,
+        "Komponen gaji" to componentsResult,
+        "Profil gaji" to profilesResult,
+        "THR" to thrsResult,
+        "Reimbursement" to reimbursementsResult,
+        "Koreksi payroll" to correctionsResult,
+        "Jurnal akuntansi" to accountingResult,
+        "Laporan" to reportsResult,
+        "Audit payroll" to auditResult,
+        "Regulasi payroll" to regulatoryResult,
+      ).mapNotNull { (label, result) ->
+        result.exceptionOrNull()?.let { error ->
+          "$label: gagal dimuat. Periksa koneksi atau hak akses."
+        }
+      }
+
+      // Never allow a slow response for an old tenant/context to overwrite newer state.
+      if (_uiState.value.context != ctx) return@launch
+
       _uiState.update {
         it.copy(
           isLoading = false,
-          summary = summary,
-          periods = periods,
-          runs = runs,
-          paymentBatches = batches,
-          components = components,
-          profiles = profiles,
-          thrRecords = thrs,
-          reimbursements = rmbs,
-          corrections = cors,
-          accountingLines = acc,
-          reports = rps,
-          auditEntries = aud,
-          regulatoryEntries = regs,
+          summary = summaryResult.getOrNull(),
+          periods = periodsResult.getOrDefault(emptyList()),
+          runs = runsResult.getOrDefault(emptyList()),
+          paymentBatches = batchesResult.getOrDefault(emptyList()),
+          components = componentsResult.getOrDefault(emptyList()),
+          profiles = profilesResult.getOrDefault(emptyList()),
+          thrRecords = thrsResult.getOrDefault(emptyList()),
+          reimbursements = reimbursementsResult.getOrDefault(emptyList()),
+          corrections = correctionsResult.getOrDefault(emptyList()),
+          accountingLines = accountingResult.getOrDefault(emptyList()),
+          reports = reportsResult.getOrDefault(emptyList()),
+          auditEntries = auditResult.getOrDefault(emptyList()),
+          regulatoryEntries = regulatoryResult.getOrDefault(emptyList()),
+          loadErrors = failures,
         )
       }
     }
