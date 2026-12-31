@@ -465,4 +465,15 @@ class NexStage1ReadinessTest {
     assertTrue(globalSearchPath.contains("v_unpinned<>0"))
   }
 
+  @Test
+  fun phase09a_r28_payroll_snapshot_and_approval_require_tenant_wide_permission() {
+    val migration = resolveRepoFile("supabase/migrations/20261231_phase09a_payroll_tenantwide_scope_hardening.sql").readText()
+    assertTrue(migration.contains("rpc_create_payroll_input_snapshot"))
+    assertTrue(migration.contains("rpc_approve_payroll_run"))
+    assertTrue(migration.contains("rpc_check_tenant_wide_permission"))
+    assertTrue(migration.contains("payroll.calculate"))
+    assertTrue(migration.contains("payroll.approve"))
+    assertTrue(migration.contains("auth.jwt() ->> ''tenant_id''"))
+  }
+
 }
