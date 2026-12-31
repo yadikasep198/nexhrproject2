@@ -51,22 +51,33 @@ fun RegulatoryEvidencePanel(
   var selectedEvidenceId by remember(context.tenantId) { mutableStateOf<String?>(null) }
   var loading by remember { mutableStateOf(false) }
   var busy by remember { mutableStateOf(false) }
-  var message by remember { mutableStateOf<String?>(null) }
   val retryPrefs = remember(androidContext) {
     androidContext.getSharedPreferences("nexhr_regulatory_evidence_retry_v1", android.content.Context.MODE_PRIVATE)
   }
   val retryKey = "tenant:${context.tenantId}"
-  var pendingUpload by remember(context.tenantId) {
-    mutableStateOf(
-      runCatching {
-        retryPrefs.getString(retryKey, null)?.let { raw ->
-          JSONObject(raw).let { json ->
-            PendingEvidenceRetry(json.getString("evidence_id"), json.getString("checksum_sha256"),
-              json.getLong("size_bytes"), json.getString("mime_type"))
-          }
+  val restoredRetryState = remember(context.tenantId) {
+    runCatching {
+      retryPrefs.getString(retryKey, null)?.let { raw ->
+        JSONObject(raw).let { json ->
+          val record = PendingEvidenceRetry(
+            json.getString("evidence_id"),
+            json.getString("checksum_sha256"),
+            json.getLong("size_bytes"),
+            json.getString("mime_type"),
+          )
+          require(record.evidenceId.matches(Regex("^[0-9a-fA-F-]{36}$")))
+          require(record.checksumSha256.matches(Regex("^[0-9a-f]{64}$")))
+          require(record.sizeBytes in 1..(10L * 1024 * 1024))
+          require(record.mimeType in setOf("application/pdf", "image/jpeg", "image/png", "image/webp"))
+          record
         }
-      }.getOrNull()
-    )
+      }
+    }
+  }
+  var pendingUpload by remember(context.tenantId) { mutableStateOf(restoredRetryState.getOrNull()) }
+  val retryStateCorrupt = restoredRetryState.isFailure
+  var message by remember(context.tenantId) {
+    mutableStateOf(if (retryStateCorrupt) "Data retry upload lokal tidak valid. Upload baru diblokir untuk mencegah duplikasi; hubungi administrator/support sebelum menghapus data aplikasi." else null)
   }
 
   fun refresh() {
@@ -89,6 +100,7 @@ fun RegulatoryEvidencePanel(
     scope.launch {
       busy = true
       runCatching {
+        check(!retryStateCorrupt) { "Data retry lokal tidak valid. Upload diblokir demi mencegah duplikasi." }
         val mime = androidContext.contentResolver.getType(uri).orEmpty().lowercase()
         require(mime in setOf("application/pdf", "image/jpeg", "image/png", "image/webp")) {
           "Pilih file PDF, JPEG, PNG, atau WebP."
