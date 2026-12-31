@@ -26,7 +26,7 @@ BEGIN
   v_new := regexp_replace(
     v_definition,
     'BEGIN[[:space:]]+',
-    E'BEGIN\\n IF auth.uid() IS NULL OR (auth.jwt() ->> ''tenant_id'') IS DISTINCT FROM p_tenant_id::text THEN\\n  RAISE EXCEPTION ''Tenant aktif tidak cocok dengan tenant permintaan atau sesi tidak valid.'';\\n END IF;\\n ',
+    E'BEGIN\n IF auth.uid() IS NULL OR (auth.jwt() ->> ''tenant_id'') IS DISTINCT FROM p_tenant_id::text THEN\n  RAISE EXCEPTION ''Tenant aktif tidak cocok dengan tenant permintaan atau sesi tidak valid.'';\n END IF;\n ',
     ''
   );
 
