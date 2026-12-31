@@ -775,6 +775,10 @@ private fun NexAuthorizedDashboardShell(
           onLogout = { onLogout(false) },
         )
       } else {
+        // Keep preview persona context aligned with the authenticated test/development role.
+        LaunchedEffect(effectiveRole) {
+          requireNotNull(payrollViewModel).syncFromRole(effectiveRole)
+        }
         PayrollAppShell(
           payrollViewModel = requireNotNull(payrollViewModel) { "Preview payroll VM must not be used in live mode." },
           profileViewModel = profileViewModel,
