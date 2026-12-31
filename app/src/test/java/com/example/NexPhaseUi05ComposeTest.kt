@@ -143,7 +143,8 @@ class NexPhaseUi05ComposeTest {
     composeTestRule.onNodeWithTag("payroll_profile_context_banner").assertIsDisplayed()
     composeTestRule.onNodeWithTag("pay_switch_employee_btn").performScrollTo().performClick()
     composeTestRule.waitForIdle()
-    // Role switching returns the Employee shell to its default home tab.
-    composeTestRule.onNodeWithText("Halo, Hendra Pratama").assertIsDisplayed()
+    // Role switching returns to the Employee dashboard. Assert its stable root
+    // component rather than a greeting that is not part of this dashboard layout.
+    composeTestRule.onNodeWithTag("emp_home_lazy_list").assertIsDisplayed()
   }
 }
