@@ -53,10 +53,10 @@ class NexStage1ReadinessTest {
         .map { it.groupValues[1] }
         .toList()
 
-    assertEquals(100, listedSql.size)
+    assertEquals(101, listedSql.size)
     assertEquals(diskSql, listedSql.toSet())
     assertEquals("20261227_inbox_profile_ui01f.sql", listedSql.first())
-    assertEquals("20261231_phase09a_payroll_snapshot_rpc_only_writes.sql", listedSql.last())
+    assertEquals("20261231_phase09a_payroll_nonnegative_amount_constraints.sql", listedSql.last())
     assertTrue(runner.contains("ON_ERROR_STOP=1"))
     assertTrue(runner.contains("--single-transaction"))
     assertTrue(runner.contains("CONFIRM_PRODUCTION_MIGRATION"))
@@ -589,6 +589,20 @@ class NexStage1ReadinessTest {
     assertTrue(migration.contains("DROP POLICY IF EXISTS p_pis_insert"))
     val runner = resolveRepoFile("supabase/stage1_run_migrations.sh").readText()
     assertTrue(runner.contains("20261231_phase09a_payroll_snapshot_rpc_only_writes.sql"))
+  }
+
+
+  @Test
+  fun phase09a_r37_payroll_aggregate_amounts_cannot_be_negative() {
+    val migration = resolveRepoFile("supabase/migrations/20261231_phase09a_payroll_nonnegative_amount_constraints.sql").readText()
+    assertTrue(migration.contains("payroll_runs_amounts_nonnegative"))
+    assertTrue(migration.contains("payroll_run_items_amounts_nonnegative"))
+    assertTrue(migration.contains("total_gross >= 0"))
+    assertTrue(migration.contains("total_deductions >= 0"))
+    assertTrue(migration.contains("net_salary >= 0"))
+    assertTrue(migration.contains("VALIDATE CONSTRAINT"))
+    val runner = resolveRepoFile("supabase/stage1_run_migrations.sh").readText()
+    assertTrue(runner.contains("20261231_phase09a_payroll_nonnegative_amount_constraints.sql"))
   }
 
 }
