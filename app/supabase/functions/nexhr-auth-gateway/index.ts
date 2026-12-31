@@ -151,7 +151,8 @@ Deno.serve(async (req: Request) => {
     : null;
 
   async function enforceRateLimit(actionName: string, identifier: string, maxAttempts = 10): Promise<boolean> {
-    if (!adminClient) return true;
+    // Security-sensitive actions fail closed when the server-side limiter is unavailable.
+    if (!adminClient) return false;
     const key = await sha256Hex(`${actionName}:${clientIp}:${identifier.toLowerCase()}`);
     const { data, error } = await adminClient.rpc("rpc_check_auth_rate_limit", {
       p_bucket_key: key,
@@ -160,7 +161,8 @@ Deno.serve(async (req: Request) => {
       p_window_seconds: 60,
       p_block_seconds: 300,
     });
-    if (error) return true;
+    // A database/RPC error must never disable throttling for public intake or token actions.
+    if (error) return false;
     return data === true;
   }
 
