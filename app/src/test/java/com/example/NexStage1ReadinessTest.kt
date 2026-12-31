@@ -428,4 +428,11 @@ class NexStage1ReadinessTest {
     assertTrue(r24.contains("pg_catalog, public, auth, pg_temp"))
   }
 
+  @Test
+  fun branch_scoped_work_location_assignment_rejects_branchless_targets() {
+    val migration = resolveRepoFile("supabase/migrations/20261231_phase09a_branchless_work_location_assignment_guard.sql").readText()
+    assertTrue(migration.contains("v_location_branch IS NOT NULL"))
+    assertTrue(migration.contains("rpc_check_tenant_wide_permission"))
+  }
+
 }
