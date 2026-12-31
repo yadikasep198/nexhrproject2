@@ -132,7 +132,7 @@ Deno.serve(async (req: Request) => {
   }
   // Clients may retain this UUID and retry after a 503 without creating a second object.
   const evidenceId = requestedEvidenceId || crypto.randomUUID();
-  const storagePath = `${tenantId}/${evidenceId}/evidence.${extension(actualMime)}`;
+  const storagePath = evidenceStoragePath(tenantId, evidenceId);
   const admin = createClient(URL, SERVICE, { auth: { persistSession: false, autoRefreshToken: false } });
 
   const persisted = await persistEvidence({
