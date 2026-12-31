@@ -65,10 +65,22 @@ fun RegulatoryEvidencePanel(
         require(mime in setOf("application/pdf", "image/jpeg", "image/png", "image/webp")) {
           "Pilih file PDF, JPEG, PNG, atau WebP."
         }
-        val bytes = androidContext.contentResolver.openInputStream(uri)?.use { it.readBytes() }
-          ?: error("File tidak dapat dibaca.")
-        require(bytes.size <= 10 * 1024 * 1024) { "Ukuran file melebihi 10 MiB." }
-        gateway.upload(context.tenantId, uri.lastPathSegment?.substringAfterLast('/') ?: "evidence", mime, bytes)
+        val bytes = androidContext.contentResolver.openInputStream(uri)?.use { input ->
+          val output = java.io.ByteArrayOutputStream()
+          val buffer = ByteArray(8 * 1024)
+          var total = 0
+          while (true) {
+            val count = input.read(buffer)
+            if (count < 0) break
+            total += count
+            require(total <= 10 * 1024 * 1024) { "Ukuran file melebihi 10 MiB." }
+            output.write(buffer, 0, count)
+          }
+          output.toByteArray()
+        } ?: error("File tidak dapat dibaca.")
+        val safeName = (uri.lastPathSegment?.substringAfterLast('/') ?: "evidence")
+          .replace(Regex("[^A-Za-z0-9._-]"), "_").take(100).ifBlank { "evidence" }
+        gateway.upload(context.tenantId, safeName, mime, bytes)
       }.onSuccess {
         message = "Bukti berhasil diunggah dan checksum dihitung oleh server."
         refresh()
