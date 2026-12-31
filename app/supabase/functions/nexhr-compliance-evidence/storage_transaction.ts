@@ -1,3 +1,10 @@
+export function evidenceStoragePath(tenantId: string, evidenceId: string): string {
+  // Keep the path independent of MIME/extension. Reusing an evidence UUID with
+  // different content types must contend for the same object key, not create
+  // parallel objects that can become orphaned after a metadata uniqueness race.
+  return `${tenantId}/${evidenceId}/evidence`;
+}
+
 export type EvidencePersistResult =
   | { status: "uploaded" }
   | { status: "upload_failed" }
