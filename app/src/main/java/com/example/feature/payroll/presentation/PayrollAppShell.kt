@@ -291,6 +291,20 @@ fun PayrollAppShell(
       onBack = { showRegulatoryHub = false },
     )
   }
+  if (showExplainabilityHub) {
+    PayrollExplainabilityHubScreen(
+      context =
+        ExplainabilityContext(
+          tenantId = state.context.tenantId,
+          companyName = state.context.companyName,
+          actorEmployeeId = state.context.actorEmployeeId,
+          actorName = state.context.actorName,
+          role = state.context.activeRole,
+        ),
+      initialEmployeeId = explainabilityEmployeeId,
+      onBack = { showExplainabilityHub = false },
+    )
+  }
   if (showWorkforceHub) {
     WorkforceIntelligenceScreen(
       context =
