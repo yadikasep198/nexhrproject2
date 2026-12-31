@@ -216,7 +216,6 @@ class PayrollViewModel(
           auditEntries = auditResult.getOrDefault(emptyList()),
           regulatoryEntries = regulatoryResult.getOrDefault(emptyList()),
           loadErrors = failures,
-          feedbackMessage = failures.firstOrNull()?.let { "Sebagian data Payroll gagal dimuat. Periksa detail status pemuatan." },
         )
       }
     }
