@@ -56,7 +56,7 @@ class NexStage1ReadinessTest {
     assertEquals(123, listedSql.size)
     assertEquals(diskSql, listedSql.toSet())
     assertEquals("20261227_inbox_profile_ui01f.sql", listedSql.first())
-    assertEquals("20261231_phase09a_overtime_payroll_references_force_rls_least_privilege.sql", listedSql.last())
+    assertEquals("20261231_phase09a_remove_duplicate_indexes.sql", listedSql.last())
     assertTrue(runner.contains("ON_ERROR_STOP=1"))
     assertTrue(runner.contains("--single-transaction"))
     assertTrue(runner.contains("CONFIRM_PRODUCTION_MIGRATION"))
