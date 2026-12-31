@@ -30,7 +30,6 @@ data class RegulatoryAssessmentSummary(
   val obligationId: String,
   val complianceStatus: String,
   val asOfDate: String,
-  val summary: String,
 )
 
 class RegulatoryEvidenceGateway(
@@ -145,7 +144,7 @@ class RegulatoryEvidenceGateway(
     require(cfg.isConfigured && cfg.isSafePublishableKey) { "Konfigurasi Supabase tidak tersedia." }
     val token = accessTokenProvider()?.trim().orEmpty()
     require(token.isNotEmpty()) { "Sesi berakhir. Silakan masuk kembali." }
-    val query = "select=id,obligation_id,compliance_status,as_of_date,assessment_summary&tenant_id=eq.${encode(tenantId)}&order=updated_at.desc&limit=100"
+    val query = "select=id,obligation_id,compliance_status,as_of_date&tenant_id=eq.${encode(tenantId)}&order=updated_at.desc&limit=100"
     val connection = (URL("${cfg.projectUrl.trimEnd('/')}/rest/v1/tenant_compliance_assessments?$query").openConnection() as HttpURLConnection).apply {
       requestMethod = "GET"
       connectTimeout = 15_000
@@ -168,7 +167,6 @@ class RegulatoryEvidenceGateway(
             obligationId = row.optString("obligation_id"),
             complianceStatus = row.optString("compliance_status"),
             asOfDate = row.optString("as_of_date"),
-            summary = row.optString("assessment_summary"),
           )
         }
       }
