@@ -53,10 +53,10 @@ class NexStage1ReadinessTest {
         .map { it.groupValues[1] }
         .toList()
 
-    assertEquals(103, listedSql.size)
+    assertEquals(104, listedSql.size)
     assertEquals(diskSql, listedSql.toSet())
     assertEquals("20261227_inbox_profile_ui01f.sql", listedSql.first())
-    assertEquals("20261231_phase09a_payroll_row_arithmetic_invariants.sql", listedSql.last())
+    assertEquals("20261231_phase09a_payroll_remove_unverified_net_formula.sql", listedSql.last())
     assertTrue(runner.contains("ON_ERROR_STOP=1"))
     assertTrue(runner.contains("--single-transaction"))
     assertTrue(runner.contains("CONFIRM_PRODUCTION_MIGRATION"))
@@ -629,6 +629,19 @@ class NexStage1ReadinessTest {
     assertTrue(migration.contains("VALIDATE CONSTRAINT"))
     val runner = resolveRepoFile("supabase/stage1_run_migrations.sh").readText()
     assertTrue(runner.contains("20261231_phase09a_payroll_row_arithmetic_invariants.sql"))
+  }
+
+
+  @Test
+  fun phase09a_r40_does_not_assume_net_formula_without_component_policy() {
+    val migration = resolveRepoFile("supabase/migrations/20261231_phase09a_payroll_remove_unverified_net_formula.sql").readText()
+    assertTrue(migration.contains("DROP CONSTRAINT IF EXISTS payroll_run_items_net_reconciles"))
+    assertTrue(migration.contains("DROP CONSTRAINT IF EXISTS payroll_runs_net_reconciles"))
+    assertTrue(migration.contains("run totals do not reconcile with payroll items"))
+    assertTrue(migration.contains("immutable input snapshots do not match"))
+    assertTrue(migration.contains("reimbursement"))
+    val runner = resolveRepoFile("supabase/stage1_run_migrations.sh").readText()
+    assertTrue(runner.contains("20261231_phase09a_payroll_remove_unverified_net_formula.sql"))
   }
 
 }
