@@ -533,7 +533,7 @@ class SupabaseAuthHttpDataSource(
       activeTenantId = activeMembership?.tenantId,
       activeMembership = activeMembership,
       availableMemberships = memberships,
-      permissions = IamPermissionCatalog.permissionsForRole(roleForPerms),
+      permissions = activeMembership?.permissionCodes.orEmpty(),
       mfaStatus = if (json.optBoolean("mfa_totp_enabled", false)) MfaConfigStatus.ENROLLMENT_PENDING else MfaConfigStatus.NOT_CONFIGURED,
       mfaRequiredForActiveRole = IamPermissionCatalog.requiresMfaInProduction(roleForPerms),
       permissionEpoch = activeMembership?.permissionEpoch ?: 1,
