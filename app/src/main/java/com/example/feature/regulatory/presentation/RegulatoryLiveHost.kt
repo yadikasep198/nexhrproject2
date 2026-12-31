@@ -65,12 +65,19 @@ fun RegulatoryLiveHost(
     realtimeClient.observeTenantChanges(membership.tenantId) {
       authViewModel?.currentAccessToken()
     }.collect { change ->
-      if (change.table.startsWith("regulatory_")) {
-        repository.invalidateSourcesCache()
-        val now = System.currentTimeMillis()
-        if (now - lastRefreshAt >= 750L) {
-          lastRefreshAt = now
-          regulatoryViewModel.refreshAll()
+      when {
+        change.table == "memberships" || change.table == "tenants" -> {
+          // Membership/role permission epoch changed: resolve a fresh server auth context.
+          // The refreshed context replaces cached permission codes and tenant status.
+          authViewModel?.refreshCurrentSession()
+        }
+        change.table.startsWith("regulatory_") -> {
+          repository.invalidateSourcesCache()
+          val now = System.currentTimeMillis()
+          if (now - lastRefreshAt >= 750L) {
+            lastRefreshAt = now
+            regulatoryViewModel.refreshAll()
+          }
         }
       }
     }
