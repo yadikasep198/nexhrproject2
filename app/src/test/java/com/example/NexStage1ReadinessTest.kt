@@ -53,10 +53,10 @@ class NexStage1ReadinessTest {
         .map { it.groupValues[1] }
         .toList()
 
-    assertEquals(99, listedSql.size)
+    assertEquals(100, listedSql.size)
     assertEquals(diskSql, listedSql.toSet())
     assertEquals("20261227_inbox_profile_ui01f.sql", listedSql.first())
-    assertEquals("20261231_phase09a_payroll_snapshot_server_hash_and_state_guard.sql", listedSql.last())
+    assertEquals("20261231_phase09a_payroll_snapshot_rpc_only_writes.sql", listedSql.last())
     assertTrue(runner.contains("ON_ERROR_STOP=1"))
     assertTrue(runner.contains("--single-transaction"))
     assertTrue(runner.contains("CONFIRM_PRODUCTION_MIGRATION"))
@@ -579,6 +579,16 @@ class NexStage1ReadinessTest {
     assertTrue(migration.contains("length(p_idempotency_key) > 200"))
     val runner = resolveRepoFile("supabase/stage1_run_migrations.sh").readText()
     assertTrue(runner.contains("20261231_phase09a_payroll_snapshot_server_hash_and_state_guard.sql"))
+  }
+
+
+  @Test
+  fun phase09a_r36_payroll_snapshot_insert_is_rpc_only() {
+    val migration = resolveRepoFile("supabase/migrations/20261231_phase09a_payroll_snapshot_rpc_only_writes.sql").readText()
+    assertTrue(migration.contains("REVOKE INSERT ON TABLE public.payroll_input_snapshots FROM PUBLIC, anon, authenticated"))
+    assertTrue(migration.contains("DROP POLICY IF EXISTS p_pis_insert"))
+    val runner = resolveRepoFile("supabase/stage1_run_migrations.sh").readText()
+    assertTrue(runner.contains("20261231_phase09a_payroll_snapshot_rpc_only_writes.sql"))
   }
 
 }
