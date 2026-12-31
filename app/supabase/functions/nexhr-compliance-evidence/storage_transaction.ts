@@ -13,6 +13,19 @@ export interface EvidencePersistOperations {
   removeUploadedObject: () => Promise<void>;
 }
 
+export interface StorageListEntry {
+  name: string;
+  id: string | null;
+}
+
+/** A folder may share the expected name; only entries with a file id prove object existence. */
+export function hasExactStorageObject(
+  entries: readonly StorageListEntry[],
+  expectedName: string,
+): boolean {
+  return entries.some((entry) => entry.id !== null && entry.name === expectedName);
+}
+
 /** Reconcile ambiguous remote writes before taking compensating action. */
 export async function persistEvidence(
   operations: EvidencePersistOperations,
