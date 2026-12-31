@@ -53,10 +53,10 @@ class NexStage1ReadinessTest {
         .map { it.groupValues[1] }
         .toList()
 
-    assertEquals(75, listedSql.size)
+    assertEquals(76, listedSql.size)
     assertEquals(diskSql, listedSql.toSet())
     assertEquals("20261227_inbox_profile_ui01f.sql", listedSql.first())
-    assertEquals("20261231_phase09a_scoped_permission_fail_closed.sql", listedSql.last())
+    assertEquals("20261231_phase09a_branch_scoped_rpc_authorization_repair.sql", listedSql.last())
     assertTrue(runner.contains("ON_ERROR_STOP=1"))
     assertTrue(runner.contains("--single-transaction"))
     assertTrue(runner.contains("CONFIRM_PRODUCTION_MIGRATION"))
@@ -373,6 +373,15 @@ class NexStage1ReadinessTest {
     assertTrue(migration.contains("t.status NOT IN ('SUSPENDED', 'CLOSED', 'ARCHIVED')"))
     assertTrue(migration.contains("SET search_path TO 'pg_catalog', 'public', 'auth', 'pg_temp'"))
     assertTrue(migration.contains("NULL targets never grant scoped access"))
+  }
+
+  @Test
+  fun branch_scoped_work_location_and_schedule_rpcs_pass_explicit_organization_targets() {
+    val migration = resolveRepoFile("supabase/migrations/20261231_phase09a_branch_scoped_rpc_authorization_repair.sql").readText()
+    assertTrue(migration.contains("p_branch_id, NULL, NULL"))
+    assertTrue(migration.contains("p_scope_type = ''BRANCH''"))
+    assertTrue(migration.contains("p_scope_type = ''DEPARTMENT''"))
+    assertTrue(migration.contains("p_scope_type IN (''EMPLOYEE'', ''TEAM'')"))
   }
 
 }

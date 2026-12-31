@@ -98,6 +98,7 @@ class NexPhase10JLaunchReadinessTest {
         "20261231_phase09a_action_reviewer_scope_hardening.sql",
         "20261231_phase09a_tenant_wide_write_scope_hardening.sql",
         "20261231_phase09a_scoped_permission_fail_closed.sql",
+        "20261231_phase09a_branch_scoped_rpc_authorization_repair.sql",
       )
 
     val migrationsDir = resolveFile("supabase/migrations")
