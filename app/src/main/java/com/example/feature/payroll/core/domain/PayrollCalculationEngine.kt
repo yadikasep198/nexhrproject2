@@ -379,6 +379,40 @@ object PayrollCalculationEngine {
     val exceptions = mutableListOf<PayrollExceptionItem>()
     val lines = mutableListOf<PayrollLineItem>()
 
+    // Production fail-closed gate: this engine currently ships a non-production BPJS
+    // fallback and a representative (not complete) TER subset. Keep calculations
+    // explainable for preview, but emit CRITICAL exceptions so these results cannot
+    // be treated as approval-ready payroll.
+    val bpjsPeriodCovered = runCatching {
+      val periodStart = java.time.LocalDate.parse(period.startDateIso)
+      val periodEnd = java.time.LocalDate.parse(period.endDateIso)
+      val ruleStart = java.time.LocalDate.parse(bpjsRule.effectiveDateIso)
+      val ruleEnd = bpjsRule.endDateIso?.let(java.time.LocalDate::parse)
+      periodStart.isAfter(periodEnd).not() &&
+        !ruleStart.isAfter(periodStart) &&
+        (ruleEnd == null || !ruleEnd.isBefore(periodEnd))
+    }.getOrDefault(false)
+    if (!bpjsRule.isVerifiedForProduction || !bpjsPeriodCovered) {
+      exceptions += PayrollExceptionItem(
+        id = "exc-bpjs-rule-${profile.employeeId}",
+        runId = runId,
+        employeeId = profile.employeeId,
+        employeeName = profile.employeeName,
+        type = ExceptionType.CALCULATION_ERROR,
+        severity = ExceptionSeverity.CRITICAL,
+        message = "Versi aturan BPJS belum terverifikasi untuk produksi atau tidak mencakup seluruh periode payroll.",
+      )
+    }
+    exceptions += PayrollExceptionItem(
+      id = "exc-tax-rule-${profile.employeeId}",
+      runId = runId,
+      employeeId = profile.employeeId,
+      employeeName = profile.employeeName,
+      type = ExceptionType.CALCULATION_ERROR,
+      severity = ExceptionSeverity.CRITICAL,
+      message = "Engine PPh 21 masih menggunakan subset TER representatif; hasil belum boleh dipakai untuk approval atau pembayaran produksi.",
+    )
+
     if (attendance == null || attendance.missingPunchCount > 0) {
       exceptions += PayrollExceptionItem(
         id = "exc-att-${profile.employeeId}",
