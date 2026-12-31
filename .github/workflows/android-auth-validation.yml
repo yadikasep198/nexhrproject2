@@ -76,7 +76,7 @@ jobs:
           deno-version: v2.x
 
       - name: Test auth gateway rate limiter
-        run: deno test --no-check app/supabase/functions/nexhr-auth-gateway/rate_limit_test.ts
+        run: deno test app/supabase/functions/nexhr-auth-gateway/rate_limit_test.ts
 
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@v4
