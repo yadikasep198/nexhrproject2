@@ -600,6 +600,7 @@ private fun NexAuthorizedDashboardShell(
       else PayrollViewModel(
         repository = PreviewPayrollRepository(),
         initialContext = PayrollUiState().context,
+        allowPersonaSimulation = true,
       )
     }
   val tenantViewModel = remember { TenantViewModel() }
