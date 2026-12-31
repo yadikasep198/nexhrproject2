@@ -1,18 +1,21 @@
 export type EvidencePersistResult =
   | { status: "uploaded" }
   | { status: "upload_failed" }
-  | { status: "metadata_failed"; cleanup_failed: boolean };
+  | { status: "metadata_failed"; cleanup_failed: boolean }
+  | { status: "metadata_uncertain" };
 
 export interface EvidencePersistOperations {
   upload: () => Promise<boolean>;
   insertMetadata: () => Promise<boolean>;
+  metadataExists: () => Promise<boolean | null>;
   removeUploadedObject: () => Promise<void>;
 }
 
 /**
- * Keeps the private Storage object and its database metadata consistent.
- * A failed metadata write triggers best-effort object cleanup; cleanup failure
- * is surfaced explicitly so operators can reconcile the orphan safely.
+ * Keeps Storage and metadata consistent. After an unsuccessful or ambiguous
+ * metadata insert, verify the exact metadata identity before deleting the
+ * object. If verification itself fails, retain the object and surface an
+ * uncertain result rather than risk deleting an object with committed metadata.
  */
 export async function persistEvidence(
   operations: EvidencePersistOperations,
@@ -30,6 +33,15 @@ export async function persistEvidence(
     metadataSaved = false;
   }
   if (metadataSaved) return { status: "uploaded" };
+
+  let metadataPresent: boolean | null;
+  try {
+    metadataPresent = await operations.metadataExists();
+  } catch {
+    metadataPresent = null;
+  }
+  if (metadataPresent === true) return { status: "uploaded" };
+  if (metadataPresent === null) return { status: "metadata_uncertain" };
 
   try {
     await operations.removeUploadedObject();

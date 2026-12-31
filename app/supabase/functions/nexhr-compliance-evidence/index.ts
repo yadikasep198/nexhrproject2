@@ -80,6 +80,7 @@ Deno.serve(async (req: Request) => {
   const auth = req.headers.get("authorization") ?? "";
   if (!auth.startsWith("Bearer ")) return reply({ error: "Unauthorized" }, 401, origin);
   const jwt = auth.slice(7).trim();
+  if (!jwt) return reply({ error: "Unauthorized" }, 401, origin);
   const userClient = createClient(URL, ANON, {
     global: { headers: { Authorization: `Bearer ${jwt}` } },
     auth: { persistSession: false, autoRefreshToken: false },
@@ -99,8 +100,6 @@ Deno.serve(async (req: Request) => {
   }
   let form: FormData;
   try {
-    // Enforce the limit while streaming, not only from the optional Content-Length
-    // header, before multipart parsing can buffer an unbounded request body.
     const boundedBody = await readBoundedBody(req, MAX_BYTES + 128 * 1024);
     const boundedRequest = new Request(req.url, { method: "POST", headers: req.headers, body: boundedBody });
     form = await boundedRequest.formData();
@@ -156,6 +155,18 @@ Deno.serve(async (req: Request) => {
       });
       return !error;
     },
+    metadataExists: async () => {
+      const { data, error } = await admin
+        .from("tenant_compliance_evidence")
+        .select("id")
+        .eq("id", evidenceId)
+        .eq("tenant_id", tenantId)
+        .eq("storage_bucket", BUCKET)
+        .eq("storage_path", storagePath)
+        .maybeSingle();
+      if (error) return null;
+      return data !== null;
+    },
     removeUploadedObject: async () => {
       const { error } = await admin.storage.from(BUCKET).remove([storagePath]);
       if (error) throw new Error("evidence_cleanup_failed");
@@ -163,6 +174,13 @@ Deno.serve(async (req: Request) => {
   });
   if (persisted.status === "upload_failed") {
     return reply({ error: "Evidence upload failed" }, 502, origin);
+  }
+  if (persisted.status === "metadata_uncertain") {
+    console.error("Compliance evidence metadata state is uncertain", {
+      tenant_id: tenantId,
+      evidence_id: evidenceId,
+    });
+    return reply({ error: "Evidence registration status is being reconciled" }, 503, origin);
   }
   if (persisted.status === "metadata_failed") {
     if (persisted.cleanup_failed) {
