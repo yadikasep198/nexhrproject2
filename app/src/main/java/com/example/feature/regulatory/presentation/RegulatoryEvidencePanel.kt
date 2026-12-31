@@ -92,17 +92,25 @@ fun RegulatoryEvidencePanel(
         val safeName = (uri.lastPathSegment?.substringAfterLast('/') ?: "evidence")
           .replace(Regex("[^A-Za-z0-9._-]"), "_").take(100).ifBlank { "evidence" }
         val stableEvidenceId = pendingEvidenceId ?: UUID.randomUUID().toString()
+        // Persist the id before the network call: the response itself may be lost.
+        pendingEvidenceId = stableEvidenceId
         gateway.upload(context.tenantId, safeName, mime, bytes, stableEvidenceId)
       }.onSuccess {
         pendingEvidenceId = null
         message = "Bukti berhasil diunggah dan checksum dihitung oleh server."
         refresh()
       }.onFailure { error ->
-        if (error is RegulatoryEvidenceUploadException && error.retryable) {
-          pendingEvidenceId = error.evidenceId
-          message = "Status upload belum pasti. Pilih ulang FILE YANG SAMA untuk mengulang dengan ID bukti yang sama."
+        if (error is RegulatoryEvidenceUploadException) {
+          if (error.retryable) {
+            pendingEvidenceId = error.evidenceId
+            message = "Status upload belum pasti. Pilih ulang FILE YANG SAMA untuk mengulang dengan ID bukti yang sama."
+          } else {
+            pendingEvidenceId = null
+            message = error.message ?: "Upload bukti ditolak."
+          }
         } else {
-          message = error.message ?: "Upload bukti gagal."
+          // Keep the preallocated id after transport/timeout failures for a safe retry.
+          message = error.message ?: "Upload bukti belum dapat dipastikan. Pilih ulang file yang sama untuk mencoba kembali."
         }
       }
       busy = false
