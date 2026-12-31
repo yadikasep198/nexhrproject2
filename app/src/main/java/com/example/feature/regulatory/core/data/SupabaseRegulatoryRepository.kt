@@ -310,14 +310,25 @@ class SupabaseRegulatoryRepository(
 
   override suspend fun loadAuditLogs(context: RegulatoryContext): Result<List<RegulatoryAuditEntry>> =
     guarded {
-      if (!context.hasPermission(RegulatoryPermissions.AUDIT_VIEW)) throw SecurityException("Izin audit Regulatory tidak tersedia.")
-      rows("regulatory_verification_records", listOf("order" to "verified_at.desc")).objects().map { row ->
+      if (!context.hasPermission(RegulatoryPermissions.AUDIT_VIEW)) {
+        throw SecurityException("Izin audit Regulatory tidak tersedia.")
+      }
+      val tenant = requireTenant(context)
+      rows(
+        "tenant_compliance_assessment_audit",
+        listOf("tenant_id" to filterEq(tenant), "order" to "changed_at.desc"),
+      ).objects().map { row ->
+        val operation = row.text("operation")
+        val assessmentId = row.text("assessment_id")
+        val actorId = row.nullableText("actor_user_id")
         RegulatoryAuditEntry(
-          id = row.text("id"), tenantId = null,
-          action = "SOURCE_VERIFICATION_${row.text("new_status")}",
-          targetSummary = row.text("source_id") + row.nullableText("note").orEmpty().let { if (it.isBlank()) "" else " — $it" },
-          actorName = "Reviewer ${row.text("verified_by_user_id")}", actorRole = "LEGAL_REVIEWER",
-          timestampIso = row.text("verified_at"),
+          id = row.text("id"),
+          tenantId = tenant,
+          action = "COMPLIANCE_ASSESSMENT_$operation",
+          targetSummary = "Assessment $assessmentId",
+          actorName = actorId?.let { "Pengguna $it" } ?: "Aktor sistem",
+          actorRole = "TENANT_REVIEWER",
+          timestampIso = row.text("changed_at"),
         )
       }
     }
