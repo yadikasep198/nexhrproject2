@@ -53,10 +53,10 @@ class NexStage1ReadinessTest {
         .map { it.groupValues[1] }
         .toList()
 
-    assertEquals(96, listedSql.size)
+    assertEquals(97, listedSql.size)
     assertEquals(diskSql, listedSql.toSet())
     assertEquals("20261227_inbox_profile_ui01f.sql", listedSql.first())
-    assertEquals("20261231_phase09a_payroll_snapshot_approval_lock_serialization.sql", listedSql.last())
+    assertEquals("20261231_phase09a_payroll_authorize_before_row_lock.sql", listedSql.last())
     assertTrue(runner.contains("ON_ERROR_STOP=1"))
     assertTrue(runner.contains("--single-transaction"))
     assertTrue(runner.contains("CONFIRM_PRODUCTION_MIGRATION"))
@@ -539,6 +539,20 @@ class NexStage1ReadinessTest {
     assertTrue(migration.contains("Payroll period is missing, belongs to another tenant, or is already locked"))
     val runner = resolveRepoFile("supabase/stage1_run_migrations.sh").readText()
     assertTrue(runner.contains("20261231_phase09a_payroll_snapshot_approval_lock_serialization.sql"))
+  }
+
+
+  @Test
+  fun phase09a_r33_payroll_authorization_precedes_row_lock_acquisition() {
+    val migration = resolveRepoFile("supabase/migrations/20261231_phase09a_payroll_authorize_before_row_lock.sql").readText()
+    assertTrue(migration.contains("Pre-lock authorization: payroll.calculate"))
+    assertTrue(migration.contains("Pre-lock authorization: payroll.approve"))
+    assertTrue(migration.contains("rpc_check_tenant_wide_permission"))
+    assertTrue(migration.contains("SELECT tenant_id INTO v_tenant_id"))
+    assertTrue(migration.contains("auth.jwt() ->> ''tenant_id''"))
+    assertTrue(migration.contains("SELECT * INTO v_run"))
+    val runner = resolveRepoFile("supabase/stage1_run_migrations.sh").readText()
+    assertTrue(runner.contains("20261231_phase09a_payroll_authorize_before_row_lock.sql"))
   }
 
 }
