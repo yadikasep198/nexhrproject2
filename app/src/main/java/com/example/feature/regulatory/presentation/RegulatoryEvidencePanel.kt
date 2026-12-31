@@ -31,6 +31,7 @@ import com.example.core.designsystem.components.navigation.NexSectionHeader
 import com.example.feature.regulatory.core.data.RegulatoryEvidenceFile
 import com.example.feature.regulatory.core.data.RegulatoryEvidenceGateway
 import com.example.feature.regulatory.core.domain.RegulatoryContext
+import com.example.feature.regulatory.core.domain.RegulatoryPermissions
 import kotlinx.coroutines.launch
 
 @Composable
@@ -102,11 +103,16 @@ fun RegulatoryEvidencePanel(
           style = MaterialTheme.typography.bodySmall,
           color = NexColors.TextSecondary,
         )
-        NexPrimaryButton(
-          if (busy) "Mengunggah..." else "Unggah Bukti",
-          onClick = { if (!busy) picker.launch("*/*") },
-          modifier = Modifier.fillMaxWidth(),
-        )
+        if (context.hasPermission(RegulatoryPermissions.IMPACT_MANAGE)) {
+          NexPrimaryButton(
+            if (busy) "Mengunggah..." else "Unggah Bukti",
+            onClick = { if (!busy) picker.launch("*/*") },
+            modifier = Modifier.fillMaxWidth(),
+            enabled = !busy,
+          )
+        } else {
+          Text("Mode baca saja — izin unggah tidak diberikan untuk peran ini.", style = MaterialTheme.typography.labelSmall, color = NexColors.TextMuted)
+        }
         NexSecondaryButton(
           if (loading) "Memuat..." else "Muat Ulang",
           onClick = { if (!loading) refresh() },
