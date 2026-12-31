@@ -53,10 +53,10 @@ class NexStage1ReadinessTest {
         .map { it.groupValues[1] }
         .toList()
 
-    assertEquals(93, listedSql.size)
+    assertEquals(94, listedSql.size)
     assertEquals(diskSql, listedSql.toSet())
     assertEquals("20261227_inbox_profile_ui01f.sql", listedSql.first())
-    assertEquals("20261231_phase09a_overtime_execution_jwt_tenant_binding.sql", listedSql.last())
+    assertEquals("20261231_phase09a_overtime_execution_active_membership_guard.sql", listedSql.last())
     assertTrue(runner.contains("ON_ERROR_STOP=1"))
     assertTrue(runner.contains("--single-transaction"))
     assertTrue(runner.contains("CONFIRM_PRODUCTION_MIGRATION"))
@@ -487,6 +487,25 @@ class NexStage1ReadinessTest {
     assertTrue(migration.contains("auth.uid() IS NULL"))
     val runner = resolveRepoFile("supabase/stage1_run_migrations.sh").readText()
     assertTrue(runner.contains("20261231_phase09a_overtime_execution_jwt_tenant_binding.sql"))
+  }
+
+
+  @Test
+  fun phase09a_r30_overtime_self_service_requires_active_non_revoked_membership() {
+    val migration = resolveRepoFile("supabase/migrations/20261231_phase09a_overtime_execution_active_membership_guard.sql").readText()
+    listOf(
+      "m.employee_id = v_req.employee_id",
+      "m.is_active = true",
+      "m.lifecycle_state = 'ACTIVE'",
+      "m.status = 'ACTIVE'",
+      "m.revoked_at IS NULL",
+      "m.expires_at IS NULL OR m.expires_at > now()",
+      "t.status NOT IN",
+      "r.is_active = true",
+      "rpc_check_tenant_permission_v2",
+    ).forEach { assertTrue("Missing active membership guard: $it", migration.contains(it)) }
+    val runner = resolveRepoFile("supabase/stage1_run_migrations.sh").readText()
+    assertTrue(runner.contains("20261231_phase09a_overtime_execution_active_membership_guard.sql"))
   }
 
 }
