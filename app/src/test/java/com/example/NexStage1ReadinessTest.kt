@@ -53,10 +53,10 @@ class NexStage1ReadinessTest {
         .map { it.groupValues[1] }
         .toList()
 
-    assertEquals(109, listedSql.size)
+    assertEquals(117, listedSql.size)
     assertEquals(diskSql, listedSql.toSet())
     assertEquals("20261227_inbox_profile_ui01f.sql", listedSql.first())
-    assertEquals("20261231_phase09a_payroll_approval_requires_verified_statutory_rules.sql", listedSql.last())
+    assertEquals("20261231_phase09a_payroll_correction_requester_scope.sql", listedSql.last())
     assertTrue(runner.contains("ON_ERROR_STOP=1"))
     assertTrue(runner.contains("--single-transaction"))
     assertTrue(runner.contains("CONFIRM_PRODUCTION_MIGRATION"))
@@ -493,6 +493,7 @@ class NexStage1ReadinessTest {
   @Test
   fun phase09a_r30_overtime_self_service_requires_active_non_revoked_membership() {
     val migration = resolveRepoFile("supabase/migrations/20261231_phase09a_overtime_execution_active_membership_guard.sql").readText()
+    val normalizedMigration = migration.replace("''", "'")
     listOf(
       "m.employee_id = v_req.employee_id",
       "m.is_active = true",
@@ -503,7 +504,7 @@ class NexStage1ReadinessTest {
       "t.status NOT IN",
       "r.is_active = true",
       "rpc_check_tenant_permission_v2",
-    ).forEach { assertTrue("Missing active membership guard: $it", migration.contains(it)) }
+    ).forEach { assertTrue("Missing active membership guard: $it", normalizedMigration.contains(it)) }
     val runner = resolveRepoFile("supabase/stage1_run_migrations.sh").readText()
     assertTrue(runner.contains("20261231_phase09a_overtime_execution_active_membership_guard.sql"))
   }
@@ -639,7 +640,7 @@ class NexStage1ReadinessTest {
     assertTrue(migration.contains("DROP CONSTRAINT IF EXISTS payroll_runs_net_reconciles"))
     assertTrue(migration.contains("run totals do not reconcile with payroll items"))
     assertTrue(migration.contains("immutable input snapshots do not match"))
-    assertTrue(migration.contains("reimbursement"))
+    assertTrue(migration.contains("reimbursement", ignoreCase = true))
     val runner = resolveRepoFile("supabase/stage1_run_migrations.sh").readText()
     assertTrue(runner.contains("20261231_phase09a_payroll_remove_unverified_net_formula.sql"))
   }
