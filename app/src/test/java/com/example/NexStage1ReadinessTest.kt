@@ -53,10 +53,10 @@ class NexStage1ReadinessTest {
         .map { it.groupValues[1] }
         .toList()
 
-    assertEquals(92, listedSql.size)
+    assertEquals(93, listedSql.size)
     assertEquals(diskSql, listedSql.toSet())
     assertEquals("20261227_inbox_profile_ui01f.sql", listedSql.first())
-    assertEquals("20261231_phase09a_leave_calendar_team_scope_and_tenant_guard.sql", listedSql.last())
+    assertEquals("20261231_phase09a_overtime_execution_jwt_tenant_binding.sql", listedSql.last())
     assertTrue(runner.contains("ON_ERROR_STOP=1"))
     assertTrue(runner.contains("--single-transaction"))
     assertTrue(runner.contains("CONFIRM_PRODUCTION_MIGRATION"))
@@ -474,6 +474,18 @@ class NexStage1ReadinessTest {
     assertTrue(migration.contains("payroll.calculate"))
     assertTrue(migration.contains("payroll.approve"))
     assertTrue(migration.contains("auth.jwt() ->> ''tenant_id''"))
+  }
+
+
+  @Test
+  fun phase09a_r29_overtime_execution_requires_active_jwt_tenant_binding() {
+    val migration = resolveRepoFile("supabase/migrations/20261231_phase09a_overtime_execution_jwt_tenant_binding.sql").readText()
+    assertTrue(migration.contains("rpc_record_overtime_execution"))
+    assertTrue(migration.contains("auth.jwt() ->> ''tenant_id''"))
+    assertTrue(migration.contains("IS DISTINCT FROM p_tenant_id::text"))
+    assertTrue(migration.contains("auth.uid() IS NULL"))
+    val runner = resolveRepoFile("supabase/stage1_run_migrations.sh").readText()
+    assertTrue(runner.contains("20261231_phase09a_overtime_execution_jwt_tenant_binding.sql"))
   }
 
 }
