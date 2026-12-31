@@ -22,6 +22,9 @@ import com.example.core.auth.TenantMembershipRecord
 import com.example.core.auth.UnifiedAuthSession
 import com.example.core.auth.UnifiedIamEngine
 import com.example.core.auth.AuthClientSurface
+import com.example.core.auth.GoTrueEndpointContract
+import com.example.core.auth.SupabaseGoTrueContract
+import com.example.core.network.SupabaseConfig
 import com.example.core.model.NexRole
 import com.example.feature.auth.presentation.UnifiedAuthViewModel
 
@@ -242,5 +245,9 @@ fun createAuthenticatedTestAuthViewModel(
     authRepository = fakeRepo,
     encryptedSessionStore = store,
     startInInitializingState = true,
+    // CI may have real Supabase secrets; tests explicitly keep the preview auth contract offline.
+    goTrueContract = SupabaseGoTrueContract.buildContract(
+      SupabaseConfig(projectUrl = "", publishableAnonKey = ""),
+    ),
   )
 }
