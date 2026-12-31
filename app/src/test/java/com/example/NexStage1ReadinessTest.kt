@@ -714,4 +714,36 @@ class NexStage1ReadinessTest {
     assertTrue(runner.contains("20261231_phase09a_payroll_approval_requires_verified_statutory_rules.sql"))
   }
 
+  @Test
+  fun phase09a_security_advisor_remediations_revoke_direct_grants_remove_scope_bypasses_and_duplicate_indexes() {
+    val grants = resolveRepoFile("supabase/migrations/20261231_phase09a_revoke_unused_direct_api_table_grants.sql").readText()
+    assertTrue(grants.contains("REVOKE ALL PRIVILEGES ON TABLE"))
+    listOf(
+      "ai_model_configs", "ai_provider_configs", "billing_discounts", "billing_quotations",
+      "billing_renewal_jobs", "billing_tax_configs", "payment_events", "role_permissions",
+      "roles", "subscription_plans", "tenant_provisioning_jobs", "tenant_registrations", "workflows",
+    ).forEach { assertTrue("Missing direct-grant lockdown for $it", grants.contains("public.$it")) }
+    assertTrue(grants.contains("FROM anon, authenticated"))
+
+    val policyFix = resolveRepoFile("supabase/migrations/20261231_phase09a_remove_permissive_tenant_read_bypasses.sql").readText()
+    listOf(
+      "ai_safety_tenant_select", "ai_tool_logs_tenant_select", "ai_usage_tenant_select",
+      "tenant_read_departments", "tenant_read_positions",
+    ).forEach { assertTrue("Missing removal of bypass policy $it", policyFix.contains(it)) }
+    assertTrue(policyFix.contains("rpc_check_tenant_wide_permission"))
+    assertTrue(policyFix.contains("has_department_scope"))
+
+    val indexFix = resolveRepoFile("supabase/migrations/20261231_phase09a_remove_duplicate_indexes.sql").readText()
+    listOf(
+      "idx_att_location_events_emp_time",
+      "idx_attendance_records_emp_date_desc",
+      "idx_notifications_recipient",
+    ).forEach { assertTrue("Missing duplicate index cleanup for $it", indexFix.contains(it)) }
+
+    val runner = resolveRepoFile("supabase/stage1_run_migrations.sh").readText()
+    assertTrue(runner.contains("20261231_phase09a_revoke_unused_direct_api_table_grants.sql"))
+    assertTrue(runner.contains("20261231_phase09a_remove_permissive_tenant_read_bypasses.sql"))
+    assertTrue(runner.contains("20261231_phase09a_remove_duplicate_indexes.sql"))
+  }
+
 }
