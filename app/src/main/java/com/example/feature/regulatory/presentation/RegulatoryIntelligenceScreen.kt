@@ -111,7 +111,8 @@ fun RegulatoryIntelligenceScreen(
             NexTabItem("registri", "Registri", state.sources.size),
             NexTabItem("dampak", "Dampak", state.impacts.size),
             NexTabItem("aksi", "Aksi & AI", state.actions.size),
-            NexTabItem("bukti", "Bukti"),
+            if (state.context.hasPermission(RegulatoryPermissions.IMPACT_VIEW_ALL) ||
+              state.context.hasPermission(RegulatoryPermissions.IMPACT_MANAGE)) NexTabItem("bukti", "Bukti"),
             NexTabItem("riwayat", "Riwayat"),
           ),
         selectedTabId = selectedTab,
