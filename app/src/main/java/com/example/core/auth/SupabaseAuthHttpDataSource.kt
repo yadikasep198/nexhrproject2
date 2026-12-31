@@ -514,6 +514,7 @@ class SupabaseAuthHttpDataSource(
             linkedEmployeeId = m.optString("employee_id").takeIf { it.isNotBlank() && it != "null" },
             lifecycleState = parseMembershipLifecycle(rawLifecycle),
             permissionEpoch = m.optInt("permission_epoch", 1),
+            permissionCodes = permissionCodes,
           ),
         )
       }
