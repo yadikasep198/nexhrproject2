@@ -454,4 +454,15 @@ class NexStage1ReadinessTest {
     assertTrue(migration.contains("auth.uid() IS NULL"))
   }
 
+  @Test
+  fun self_service_jwt_tenant_binding_and_global_definer_search_path_are_registered() {
+    val selfService = resolveRepoFile("supabase/migrations/20261231_phase09a_self_service_attendance_leave_jwt_tenant_binding.sql").readText()
+    assertTrue(selfService.contains("auth.jwt() ->> ''tenant_id''"))
+    assertTrue(selfService.contains("rpc_check_in_with_selfie_and_location"))
+    val globalSearchPath = resolveRepoFile("supabase/migrations/20261231_phase09a_global_security_definer_search_path_pinning.sql").readText()
+    assertTrue(globalSearchPath.contains("ALTER FUNCTION"))
+    assertTrue(globalSearchPath.contains("pg_catalog, public, auth, extensions, pg_temp"))
+    assertTrue(globalSearchPath.contains("v_unpinned<>0"))
+  }
+
 }

@@ -115,6 +115,8 @@ ORDERED_MIGRATIONS=(
   "20261231_phase09a_self_service_rpc_jwt_tenant_binding.sql"
   "20261231_phase09a_branchless_work_location_assignment_guard.sql"
   "20261231_phase09a_self_service_attendance_leave_jwt_tenant_binding.sql"
+  "20261231_phase09a_global_security_definer_search_path_pinning.sql"
+  "20261231_phase09a_self_service_attendance_leave_jwt_tenant_binding.sql"
 )
 
 echo "Starting NexHR Stage 1 migration bootstrap for APP_ENVIRONMENT=${APP_ENV}..."
