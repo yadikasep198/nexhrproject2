@@ -83,7 +83,7 @@ BEGIN
   IF TG_TABLE_NAME = 'bpjs_rule_versions' THEN
     FOR v_key, v_value IN
       SELECT key, value FROM jsonb_each_text(to_jsonb(NEW))
-      WHERE key LIKE '%\_pct' ESCAPE '\\'
+      WHERE key LIKE '%\_pct' ESCAPE '\'
     LOOP
       IF v_value::numeric < 0 OR v_value::numeric > 100 THEN
         RAISE EXCEPTION 'BPJS percentage % must be between 0 and 100.', v_key;
