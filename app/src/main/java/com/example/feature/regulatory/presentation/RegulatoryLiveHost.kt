@@ -8,6 +8,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.core.model.NexRole
 import com.example.core.realtime.SupabaseRealtimeClient
 import com.example.feature.auth.presentation.UnifiedAuthViewModel
+import com.example.feature.regulatory.core.data.RegulatoryEvidenceGateway
 import com.example.feature.regulatory.core.data.SupabaseRegulatoryRepository
 import com.example.feature.regulatory.core.domain.RegulatoryContext
 
@@ -24,6 +25,9 @@ fun RegulatoryLiveHost(
   val authUiState = authViewModel?.uiState?.collectAsStateWithLifecycle()?.value
   val repository = remember(authViewModel) {
     SupabaseRegulatoryRepository(accessTokenProvider = { authViewModel?.currentAccessToken() })
+  }
+  val evidenceGateway = remember(authViewModel) {
+    RegulatoryEvidenceGateway(accessTokenProvider = { authViewModel?.currentAccessToken() })
   }
   val regulatoryViewModel = remember(repository) {
     RegulatoryViewModel(repository = repository)
@@ -91,5 +95,6 @@ fun RegulatoryLiveHost(
     context = context,
     viewModel = regulatoryViewModel,
     onBack = onBack,
+    evidenceGateway = evidenceGateway,
   )
 }
