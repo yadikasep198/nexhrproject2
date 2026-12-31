@@ -520,8 +520,11 @@ class SupabaseAuthHttpDataSource(
       }
     }
     val activeTenantId = json.optString("active_tenant_id").takeIf { it.isNotBlank() && it != "null" }
+    // Never silently fall back to another tenant when the server explicitly selected one.
+    // A stale/unknown active_tenant_id must resolve to no active membership (fail closed).
     val activeMembership =
-      memberships.firstOrNull { it.tenantId == activeTenantId } ?: memberships.firstOrNull()
+      if (activeTenantId == null) memberships.firstOrNull()
+      else memberships.firstOrNull { it.tenantId == activeTenantId }
     val roleForPerms = activeMembership?.role ?: NexRole.EMPLOYEE
     return UnifiedAuthSession(
       sessionId = json.optString("session_id").ifBlank { "srv-$userId-$now" },
