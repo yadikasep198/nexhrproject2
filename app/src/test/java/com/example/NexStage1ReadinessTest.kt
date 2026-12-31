@@ -53,7 +53,7 @@ class NexStage1ReadinessTest {
         .map { it.groupValues[1] }
         .toList()
 
-    assertEquals(137, listedSql.size)
+    assertEquals(139, listedSql.size)
     assertEquals(diskSql, listedSql.toSet())
     assertEquals("20261227_inbox_profile_ui01f.sql", listedSql.first())
     assertEquals("20261231_phase09a_employee_rpc_membership_scope_hardening.sql", listedSql.last())
