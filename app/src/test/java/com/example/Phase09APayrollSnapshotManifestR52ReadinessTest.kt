@@ -37,7 +37,7 @@ class Phase09APayrollSnapshotManifestR52ReadinessTest {
 
   @Test
   fun migration_is_registered_in_bootstrap_runner() {
-    val runner = listOf(File("app/supabase/stage1_run_migrations.sh"), File("stage1_run_migrations.sh"))
+    val runner = listOf(File("app/supabase/stage1_run_migrations.sh"), File("supabase/stage1_run_migrations.sh"), File("../app/supabase/stage1_run_migrations.sh"))
       .firstOrNull { it.exists() }?.readText()
       ?: error("Migration runner not found")
     assertTrue(runner.contains("20261231_phase09a_payroll_snapshot_manifest_seal.sql"))
