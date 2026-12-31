@@ -5,7 +5,6 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.core.model.NexRole
 import com.example.feature.attendance.data.AttendancePreviewSeed
-import com.example.feature.payroll.core.data.PreviewPayrollRepository
 import com.example.feature.payroll.core.domain.ComponentCategory
 import com.example.feature.payroll.core.domain.EmployeePayrollProfile
 import com.example.feature.payroll.core.domain.PaymentBatch
@@ -66,8 +65,8 @@ data class PayrollUiState(
 )
 
 class PayrollViewModel(
-  private val repository: PayrollRepository = PreviewPayrollRepository(),
-  initialContext: PayrollContext = PayrollUiState().context,
+  private val repository: PayrollRepository,
+  initialContext: PayrollContext,
 ) : ViewModel() {
 
   private val _uiState = MutableStateFlow(PayrollUiState(context = initialContext))
