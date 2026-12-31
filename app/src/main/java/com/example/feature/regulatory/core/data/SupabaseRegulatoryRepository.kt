@@ -129,10 +129,7 @@ class SupabaseRegulatoryRepository(
 
   private suspend fun loadSourcesUncached(context: RegulatoryContext): Result<List<RegulatorySourceRecord>> =
     guarded {
-      val sourceFilters = buildList {
-        if (category != null) add("category" to filterEq(category.name))
-        add("order" to "effective_date.desc")
-      }
+      val sourceFilters = listOf("order" to "effective_date.desc")
       val sourceRows = rows("regulatory_sources", sourceFilters).objects()
       if (sourceRows.isEmpty()) return@guarded emptyList()
 
