@@ -42,7 +42,7 @@ class NexStage1ReadinessTest {
   }
 
   @Test
-  fun stage1_migration_bootstrap_script_covers_all_73_files_in_exact_order_and_guards_prod() {
+  fun stage1_migration_bootstrap_script_covers_all_74_files_in_exact_order_and_guards_prod() {
     val runner = resolveRepoFile("supabase/stage1_run_migrations.sh").readText()
     val migrationsDir = resolveRepoFile("supabase/migrations")
     val diskSql = migrationsDir.listFiles { f -> f.extension == "sql" }?.map { it.name }?.toSet().orEmpty()
@@ -53,10 +53,10 @@ class NexStage1ReadinessTest {
         .map { it.groupValues[1] }
         .toList()
 
-    assertEquals(73, listedSql.size)
+    assertEquals(74, listedSql.size)
     assertEquals(diskSql, listedSql.toSet())
     assertEquals("20261227_inbox_profile_ui01f.sql", listedSql.first())
-    assertEquals("20261231_phase09a_action_reviewer_scope_hardening.sql", listedSql.last())
+    assertEquals("20261231_phase09a_tenant_wide_write_scope_hardening.sql", listedSql.last())
     assertTrue(runner.contains("ON_ERROR_STOP=1"))
     assertTrue(runner.contains("--single-transaction"))
     assertTrue(runner.contains("CONFIRM_PRODUCTION_MIGRATION"))
@@ -338,6 +338,29 @@ class NexStage1ReadinessTest {
     assertTrue(gateway.contains("listAssessments"))
     assertTrue(panel.contains("gateway.attachEvidence"))
     assertTrue(panel.contains("selectedEvidenceId"))
+  }
+
+
+  @Test
+  fun phase09a_regulatory_tenant_level_reads_and_writes_require_tenant_wide_membership() {
+    val migration = resolveRepoFile("supabase/migrations/20261231_phase09a_tenant_wide_write_scope_hardening.sql").readText()
+    listOf(
+      "reg_actions_write_managed",
+      "reg_impacts_update_managed",
+      "reg_impacts_write_managed",
+      "reg_analysis_select_authorized",
+    ).forEach { assertTrue("Missing hardened policy: $it", migration.contains(it)) }
+    assertTrue(migration.contains("rpc_check_tenant_wide_permission"))
+    assertFalse(migration.contains("has_permission("))
+    assertFalse(migration.contains("has_current_tenant_regulatory_permission("))
+  }
+
+  @Test
+  fun phase09a_scoped_regulatory_reviewers_are_limited_to_assigned_action_items() {
+    val migration = resolveRepoFile("supabase/migrations/20261231_phase09a_action_reviewer_scope_hardening.sql").readText()
+    assertTrue(migration.contains("assigned_reviewer_user_id = auth.uid()"))
+    assertTrue(migration.contains("rpc_check_tenant_wide_permission"))
+    assertTrue(migration.contains("reg_comments_select_scoped"))
   }
 
 }
