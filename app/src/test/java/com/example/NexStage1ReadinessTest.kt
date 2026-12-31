@@ -53,7 +53,7 @@ class NexStage1ReadinessTest {
         .map { it.groupValues[1] }
         .toList()
 
-    assertEquals(81, listedSql.size)
+    assertEquals(87, listedSql.size)
     assertEquals(diskSql, listedSql.toSet())
     assertEquals("20261227_inbox_profile_ui01f.sql", listedSql.first())
     assertEquals("20261231_phase09a_leave_calendar_team_scope_and_tenant_guard.sql", listedSql.last())
@@ -398,6 +398,34 @@ class NexStage1ReadinessTest {
     assertTrue(migration.contains("schedule_exceptions.employee_id IS NOT NULL"))
     assertTrue(migration.contains("geofence_versions.work_location_id"))
     assertTrue(migration.contains("overtime_audit_logs.overtime_request_id"))
+  }
+
+  @Test
+  fun phase09a_r19_r24_scoped_authorization_repairs_are_registered() {
+    val expected = listOf(
+      "20261231_phase09a_remaining_scoped_rpc_and_audit_policy_repair.sql",
+      "20261231_phase09a_cross_branch_assignment_and_tenant_manage_repair.sql",
+      "20261231_phase09a_attendance_overtime_review_rpc_scope_repair.sql",
+      "20261231_phase09a_tenant_wide_management_permission_cleanup.sql",
+      "20261231_phase09a_scoped_team_attendance_and_schedule_history.sql",
+      "20261231_phase09a_security_definer_search_path_pinning.sql"
+    )
+    val runner = resolveRepoFile("supabase/stage1_run_migrations.sh").readText()
+    expected.forEach { assertTrue(runner.contains(it)) }
+    val r19 = resolveRepoFile("supabase/migrations/20261231_phase09a_remaining_scoped_rpc_and_audit_policy_repair.sql").readText()
+    assertTrue(r19.contains("rpc_check_tenant_wide_permission"))
+    assertTrue(r19.contains("schedule_exceptions"))
+    val r20 = resolveRepoFile("supabase/migrations/20261231_phase09a_cross_branch_assignment_and_tenant_manage_repair.sql").readText()
+    assertTrue(r20.contains("v_location_branch"))
+    assertTrue(r20.contains("p_branch_id IS DISTINCT FROM v_emp.branch_id"))
+    val r21 = resolveRepoFile("supabase/migrations/20261231_phase09a_attendance_overtime_review_rpc_scope_repair.sql").readText()
+    assertTrue(r21.contains("v_rec.employee_id"))
+    assertTrue(r21.contains("v_ev.employee_id"))
+    val r23 = resolveRepoFile("supabase/migrations/20261231_phase09a_scoped_team_attendance_and_schedule_history.sql").readText()
+    assertTrue(r23.contains("attendance.read.team"))
+    assertTrue(r23.contains("schedule_assignment_history"))
+    val r24 = resolveRepoFile("supabase/migrations/20261231_phase09a_security_definer_search_path_pinning.sql").readText()
+    assertTrue(r24.contains("pg_catalog, public, auth, pg_temp"))
   }
 
 }
