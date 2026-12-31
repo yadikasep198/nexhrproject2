@@ -295,12 +295,13 @@ class NexStage1ReadinessTest {
   @Test
   fun phase09a_realtime_client_subscribes_to_regulatory_global_and_tenant_tables() {
     val client = resolveRepoFile("src/main/java/com/example/core/realtime/SupabaseRealtimeClient.kt").readText()
-    val shell = resolveRepoFile("src/main/java/com/example/feature/hr/presentation/HrAppShell.kt").readText()
+    val host = resolveRepoFile("src/main/java/com/example/feature/regulatory/presentation/RegulatoryLiveHost.kt").readText()
     assertTrue(client.contains("private val globalTables"))
     assertTrue(client.contains("regulatory_impact_assessments"))
     assertTrue(client.contains("regulatory_sources"))
-    assertTrue(shell.contains("change.table.startsWith(\"regulatory_\")"))
-    assertTrue(shell.contains("regulatoryViewModel.refreshAll()"))
+    assertTrue(host.contains("change.table.startsWith(\"regulatory_\")"))
+    assertTrue(host.contains("regulatoryViewModel.refreshAll()"))
+    assertTrue(host.contains("observeTenantChanges(membership.tenantId)"))
   }
 
 }
