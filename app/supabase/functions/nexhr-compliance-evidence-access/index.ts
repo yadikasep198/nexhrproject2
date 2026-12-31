@@ -1,5 +1,6 @@
 // NexHR Phase 09A — short-lived tenant compliance evidence access.
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
+import { readBoundedJsonObject } from "./request_validation.ts";
 
 const URL = Deno.env.get("SUPABASE_URL") ?? "";
 const ANON = Deno.env.get("SUPABASE_ANON_KEY") ?? "";
@@ -27,7 +28,7 @@ function response(body: unknown, status: number, origin: string | null): Respons
   });
 }
 
-Deno.serve(async (req: Request) => {
+async function handleRequest(req: Request): Promise<Response> {
   const origin = req.headers.get("origin");
   if (origin && !ORIGINS.includes(origin)) return response({ error: "Origin is not allowed" }, 403, null);
   if (req.method === "OPTIONS") return new Response("ok", { headers: response({}, 200, origin).headers });
@@ -37,6 +38,8 @@ Deno.serve(async (req: Request) => {
   const authHeader = req.headers.get("authorization") ?? "";
   if (!authHeader.startsWith("Bearer ")) return response({ error: "Unauthorized" }, 401, origin);
   const jwt = authHeader.slice(7).trim();
+  if (!jwt) return response({ error: "Unauthorized" }, 401, origin);
+
   const userClient = createClient(URL, ANON, {
     global: { headers: { Authorization: `Bearer ${jwt}` } },
     auth: { persistSession: false, autoRefreshToken: false },
@@ -44,10 +47,13 @@ Deno.serve(async (req: Request) => {
   const { data: userData, error: userError } = await userClient.auth.getUser(jwt);
   if (userError || !userData.user) return response({ error: "Invalid or expired session" }, 401, origin);
 
-  let payload: Record<string, unknown>;
-  try { payload = await req.json(); } catch { return response({ error: "Invalid JSON" }, 400, origin); }
-  const tenantId = String(payload.tenant_id ?? "").trim();
-  const evidenceId = String(payload.evidence_id ?? "").trim();
+  const parsed = await readBoundedJsonObject(req);
+  if (!parsed.ok) {
+    const status = parsed.reason === "too_large" ? 413 : 400;
+    return response({ error: parsed.reason === "too_large" ? "Request body is too large" : "Expected a valid JSON object" }, status, origin);
+  }
+  const tenantId = typeof parsed.value.tenant_id === "string" ? parsed.value.tenant_id.trim() : "";
+  const evidenceId = typeof parsed.value.evidence_id === "string" ? parsed.value.evidence_id.trim() : "";
   if (!validUuid(tenantId) || !validUuid(evidenceId)) {
     return response({ error: "Valid tenant_id and evidence_id are required" }, 400, origin);
   }
@@ -87,4 +93,10 @@ Deno.serve(async (req: Request) => {
     signed_url: signed.signedUrl,
     expires_in_seconds: TTL_SECONDS,
   }, 200, origin);
-});
+}
+
+Deno.serve((req: Request) =>
+  handleRequest(req).catch(() =>
+    response({ error: "Evidence access request failed" }, 500, req.headers.get("origin"))
+  )
+);
