@@ -22,7 +22,6 @@ import com.example.core.auth.TenantMembershipRecord
 import com.example.core.auth.UnifiedAuthSession
 import com.example.core.auth.UnifiedIamEngine
 import com.example.core.auth.AuthClientSurface
-import com.example.core.auth.GoTrueEndpointContract
 import com.example.core.auth.SupabaseGoTrueContract
 import com.example.core.network.SupabaseConfig
 import com.example.core.model.NexRole
