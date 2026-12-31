@@ -10,6 +10,8 @@ import java.net.URLEncoder
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 
 /**
  * Production read repository for Regulatory Intelligence.
@@ -22,6 +24,55 @@ class SupabaseRegulatoryRepository(
   private val accessTokenProvider: suspend () -> String?,
   private val configProvider: () -> com.example.core.network.SupabaseConfig = { SupabaseRuntimeConfig.current() },
 ) : RegulatoryRepository {
+
+  private data class SourceCacheKey(
+    val tenantId: String,
+    val actorId: String,
+    val role: String,
+    val permissions: String,
+  )
+
+  private data class SourceCacheEntry(
+    val key: SourceCacheKey,
+    val expiresAtMs: Long,
+    val records: List<RegulatorySourceRecord>,
+  )
+
+  private val sourceCacheMutex = Mutex()
+  private var sourceCache: SourceCacheEntry? = null
+  private val sourceCacheTtlMs = 1_500L
+
+  /**
+   * A short-lived, identity-scoped cache avoids repeated global-registry reads while
+   * preventing reuse across tenants, actors, roles, or permission changes.
+   * Realtime events explicitly invalidate it before refreshing the screen.
+   */
+  fun invalidateSourcesCache() {
+    sourceCache = null
+  }
+
+  private fun sourceCacheKey(context: RegulatoryContext) = SourceCacheKey(
+    tenantId = context.tenantId,
+    actorId = context.actorId,
+    role = context.role.name,
+    permissions = context.permissions.sorted().joinToString("|"),
+  )
+
+  override suspend fun loadSources(
+    context: RegulatoryContext,
+    category: RegulatoryCategory?,
+  ): Result<List<RegulatorySourceRecord>> = guarded {
+    val key = sourceCacheKey(context)
+    val records = sourceCacheMutex.withLock {
+      val now = System.currentTimeMillis()
+      sourceCache?.takeIf { it.key == key && it.expiresAtMs > now }?.records
+        ?: loadSourcesUncached(context).getOrThrow().also { loaded ->
+          sourceCache = SourceCacheEntry(key, now + sourceCacheTtlMs, loaded)
+        }
+    }
+    if (category == null) records else records.filter { it.category == category }
+  }
+
 
   private suspend fun rows(table: String, filters: List<Pair<String, String>> = emptyList()): JSONArray =
     withContext(Dispatchers.IO) {
@@ -76,7 +127,7 @@ class SupabaseRegulatoryRepository(
     enumValues<T>().firstOrNull { it.name.equals(value, ignoreCase = true) } ?: fallback
 
 
-  override suspend fun loadSources(context: RegulatoryContext, category: RegulatoryCategory?): Result<List<RegulatorySourceRecord>> =
+  private suspend fun loadSourcesUncached(context: RegulatoryContext): Result<List<RegulatorySourceRecord>> =
     guarded {
       val sourceFilters = buildList {
         if (category != null) add("category" to filterEq(category.name))
