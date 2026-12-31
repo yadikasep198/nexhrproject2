@@ -25,6 +25,14 @@ data class RegulatoryEvidenceFile(
   val uploadedAt: String,
 )
 
+data class RegulatoryAssessmentSummary(
+  val id: String,
+  val obligationId: String,
+  val complianceStatus: String,
+  val asOfDate: String,
+  val summary: String,
+)
+
 class RegulatoryEvidenceGateway(
   private val accessTokenProvider: suspend () -> String?,
   private val configProvider: () -> SupabaseConfig = { SupabaseRuntimeConfig.current() },
@@ -128,6 +136,72 @@ class RegulatoryEvidenceGateway(
         JSONObject(raw).optString("error").ifBlank { "Akses bukti ditolak (HTTP ${response.code})." }
       }
       JSONObject(raw).getString("signed_url")
+    }
+  }
+
+
+  suspend fun listAssessments(tenantId: String): List<RegulatoryAssessmentSummary> = withContext(Dispatchers.IO) {
+    val cfg = configProvider()
+    require(cfg.isConfigured && cfg.isSafePublishableKey) { "Konfigurasi Supabase tidak tersedia." }
+    val token = accessTokenProvider()?.trim().orEmpty()
+    require(token.isNotEmpty()) { "Sesi berakhir. Silakan masuk kembali." }
+    val query = "select=id,obligation_id,compliance_status,as_of_date,assessment_summary&tenant_id=eq.${encode(tenantId)}&order=updated_at.desc&limit=100"
+    val connection = (URL("${cfg.projectUrl.trimEnd('/')}/rest/v1/tenant_compliance_assessments?$query").openConnection() as HttpURLConnection).apply {
+      requestMethod = "GET"
+      connectTimeout = 15_000
+      readTimeout = 20_000
+      setRequestProperty("apikey", cfg.publishableAnonKey)
+      setRequestProperty("Authorization", "Bearer $token")
+      setRequestProperty("Accept", "application/json")
+      useCaches = false
+    }
+    try {
+      val status = connection.responseCode
+      val body = (if (status in 200..299) connection.inputStream else connection.errorStream)
+        ?.bufferedReader(Charsets.UTF_8)?.use { it.readText() }.orEmpty()
+      check(status in 200..299) { "Server menolak daftar assessment (HTTP $status)." }
+      val rows = JSONArray(body)
+      (0 until rows.length()).mapNotNull { index ->
+        rows.optJSONObject(index)?.let { row ->
+          RegulatoryAssessmentSummary(
+            id = row.optString("id"),
+            obligationId = row.optString("obligation_id"),
+            complianceStatus = row.optString("compliance_status"),
+            asOfDate = row.optString("as_of_date"),
+            summary = row.optString("assessment_summary"),
+          )
+        }
+      }
+    } finally {
+      connection.disconnect()
+    }
+  }
+
+  suspend fun attachEvidence(tenantId: String, assessmentId: String, evidenceId: String) = withContext(Dispatchers.IO) {
+    val cfg = configProvider()
+    require(cfg.isConfigured && cfg.isSafePublishableKey) { "Konfigurasi Supabase tidak tersedia." }
+    val token = accessTokenProvider()?.trim().orEmpty()
+    require(token.isNotEmpty()) { "Sesi berakhir. Silakan masuk kembali." }
+    val payload = JSONObject()
+      .put("p_tenant_id", tenantId)
+      .put("p_assessment_id", assessmentId)
+      .put("p_evidence_id", evidenceId)
+      .toString().toRequestBody("application/json".toMediaType())
+    val request = Request.Builder()
+      .url("${cfg.projectUrl.trimEnd('/')}/rest/v1/rpc/rpc_attach_tenant_compliance_evidence")
+      .header("apikey", cfg.publishableAnonKey)
+      .header("Authorization", "Bearer $token")
+      .post(payload)
+      .build()
+    http.newCall(request).execute().use { response ->
+      val raw = response.body?.string().orEmpty()
+      check(response.isSuccessful) {
+        runCatching { JSONObject(raw).optString("message") }.getOrNull().orEmpty()
+          .ifBlank { "Gagal melampirkan bukti ke assessment (HTTP ${response.code})." }
+      }
+      check(raw.trim() == "true" || raw.trim() == "\"true\"") {
+        "Server tidak mengonfirmasi pemasangan bukti."
+      }
     }
   }
 
