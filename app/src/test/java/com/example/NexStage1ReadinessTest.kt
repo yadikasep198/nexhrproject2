@@ -53,10 +53,10 @@ class NexStage1ReadinessTest {
         .map { it.groupValues[1] }
         .toList()
 
-    assertEquals(124, listedSql.size)
+    assertEquals(125, listedSql.size)
     assertEquals(diskSql, listedSql.toSet())
     assertEquals("20261227_inbox_profile_ui01f.sql", listedSql.first())
-    assertEquals("20261231_phase09a_tenant_wide_admin_rpc_scope_hardening.sql", listedSql.last())
+    assertEquals("20261231_phase09a_employee_rpc_membership_scope_hardening.sql", listedSql.last())
     assertTrue(runner.contains("ON_ERROR_STOP=1"))
     assertTrue(runner.contains("--single-transaction"))
     assertTrue(runner.contains("CONFIRM_PRODUCTION_MIGRATION"))
@@ -762,6 +762,29 @@ class NexStage1ReadinessTest {
     assertTrue(migration.contains("public.rpc_check_tenant_wide_permission("))
     assertTrue(migration.contains("v_count <> cardinality(v_targets)"))
     assertFalse(migration.contains("public.has_tenant_permission("))
+  }
+
+  @Test
+  fun phase09a_r62_employee_transfer_lifecycle_and_document_access_require_target_membership_scope() {
+    val migration = resolveRepoFile("supabase/migrations/20261231_phase09a_employee_rpc_membership_scope_hardening.sql").readText()
+    listOf(
+      "rpc_transfer_employee_assignment",
+      "rpc_transition_employee_lifecycle",
+      "rpc_request_employee_document_access",
+      "rpc_check_tenant_permission_v2",
+      "v_employee.branch_id",
+      "v_employee.department_id",
+      "p_branch_id, p_department_id, p_employee_id",
+      "v_emp.branch_id",
+      "v_emp.department_id",
+      "v_owner.branch_id",
+      "v_owner.department_id",
+      "auth.jwt() ->> 'tenant_id'",
+    ).forEach { assertTrue("Missing R62 scope safeguard: $it", migration.contains(it)) }
+    assertTrue(migration.contains("membership scope covering both the current and destination"))
+    assertFalse(migration.contains("public.has_tenant_permission("))
+    val runner = resolveRepoFile("supabase/stage1_run_migrations.sh").readText()
+    assertTrue(runner.contains("20261231_phase09a_employee_rpc_membership_scope_hardening.sql"))
   }
 
 }
