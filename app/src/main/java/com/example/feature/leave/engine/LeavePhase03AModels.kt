@@ -27,6 +27,7 @@ enum class LeaveLifecycleStatus(val label: String) {
   DRAFT("Draft"),
   SUBMITTED("Diajukan"),
   PENDING_APPROVAL("Menunggu Persetujuan"),
+  AWAITING_DOCUMENT("Menunggu Dokumen"),
   NEEDS_REVISION("Perlu Revisi"),
   APPROVED("Disetujui"),
   REJECTED("Ditolak"),
@@ -41,6 +42,7 @@ fun LeaveLifecycleStatus.toLegacyUi01EStatus(): LeaveStatus =
     LeaveLifecycleStatus.SUBMITTED,
     LeaveLifecycleStatus.PENDING_APPROVAL,
     LeaveLifecycleStatus.CANCEL_REQUESTED -> LeaveStatus.PENDING
+    LeaveLifecycleStatus.AWAITING_DOCUMENT -> LeaveStatus.AWAITING_DOCUMENT
     LeaveLifecycleStatus.NEEDS_REVISION -> LeaveStatus.NEEDS_REVISION
     LeaveLifecycleStatus.APPROVED -> LeaveStatus.APPROVED
     LeaveLifecycleStatus.REJECTED -> LeaveStatus.REJECTED

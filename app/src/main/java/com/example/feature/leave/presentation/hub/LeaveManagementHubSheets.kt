@@ -727,7 +727,7 @@ fun LeaveRequestDetailSheet(
           style = when (request.status) {
             LeaveLifecycleStatus.APPROVED -> NexBadgeStyle.Success
             LeaveLifecycleStatus.REJECTED, LeaveLifecycleStatus.CANCELLED, LeaveLifecycleStatus.WITHDRAWN -> NexBadgeStyle.Error
-            LeaveLifecycleStatus.PENDING_APPROVAL, LeaveLifecycleStatus.CANCEL_REQUESTED, LeaveLifecycleStatus.NEEDS_REVISION -> NexBadgeStyle.Warning
+            LeaveLifecycleStatus.PENDING_APPROVAL, LeaveLifecycleStatus.AWAITING_DOCUMENT, LeaveLifecycleStatus.CANCEL_REQUESTED, LeaveLifecycleStatus.NEEDS_REVISION -> NexBadgeStyle.Warning
             else -> NexBadgeStyle.Info
           },
         )

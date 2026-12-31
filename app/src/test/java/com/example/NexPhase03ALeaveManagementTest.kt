@@ -41,9 +41,19 @@ import com.example.feature.leave.engine.LeaveLifecycleStatus
 import com.example.feature.leave.engine.LeavePhase03AEngine
 import com.example.feature.leave.engine.LeavePolicyFoundation
 import com.example.feature.leave.engine.LeaveTypeConfig
+import com.example.core.auth.AuthHttpResponse
+import com.example.core.auth.AuthHttpTransport
+import com.example.core.network.SupabaseConfig
+import com.example.feature.attendance.core.SupabaseAttendanceCoreDataSource
+import com.example.feature.leave.engine.LeavePhase03ARemoteMapper
+import com.example.feature.leave.engine.LeaveSyncState
 import com.example.feature.leave.engine.NexLeavePhase03ARepository
 import com.example.feature.leave.presentation.hub.LeaveManagementHubHost
+import com.example.feature.leave.presentation.hub.LeaveManagementHubScreen
+import java.io.File
 import kotlinx.coroutines.runBlocking
+import org.json.JSONArray
+import org.json.JSONObject
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
@@ -734,5 +744,226 @@ class NexPhase03ALeaveManagementTest {
     assertEquals(LeaveLifecycleStatus.PENDING_APPROVAL, submitted.status)
     composeTestRule.onNodeWithTag("leave_detail_btn_$draftId").performClick()
     composeTestRule.onNodeWithTag("leave_detail_sheet").assertIsDisplayed()
+  }
+
+  private fun resolveRepoFile(relativeFromApp: String): File {
+    val candidates = listOf(File(relativeFromApp), File("app/$relativeFromApp"))
+    return candidates.firstOrNull { it.exists() } ?: error("Missing file: $relativeFromApp")
+  }
+
+  private fun sampleBootstrapJson(tenantId: String, rowTenantId: String = tenantId): JSONObject =
+    JSONObject()
+      .put("tenant_id", tenantId)
+      .put("actor_role", "EMPLOYEE")
+      .put("can_manage_types", false)
+      .put("can_approve", false)
+      .put(
+        "leave_types",
+        JSONArray().put(
+          JSONObject()
+            .put("id", "uuid-lt-annual")
+            .put("tenant_id", tenantId)
+            .put("code", "ANNUAL")
+            .put("name", "Cuti Tahunan")
+            .put("category_tier", "STATUTORY")
+            .put("is_paid", true)
+            .put("unit", "DAY")
+            .put("is_active", true)
+            .put("uses_balance", true)
+            .put("effective_from", "2027-01-01"),
+        ),
+      )
+      .put("leave_policies", JSONArray())
+      .put(
+        "leave_requests",
+        JSONArray().put(
+          JSONObject()
+            .put("id", "uuid-lr-1")
+            .put("request_number", "LV-20270104-ABC123")
+            .put("tenant_id", rowTenantId)
+            .put("employee_id", "emp-a")
+            .put("employee_name", "Budi Santoso")
+            .put("leave_type_id", "uuid-lt-annual")
+            .put("start_date", "2027-01-12")
+            .put("end_date", "2027-01-12")
+            .put("duration_units", 1.0)
+            .put("working_days_count", 1)
+            .put("reason", "Keperluan keluarga")
+            .put("status", "AWAITING_DOCUMENT")
+            .put("version", 2)
+            .put("approval_steps", JSONArray().put(JSONObject().put("level_no", 1).put("approver_role", "MANAGER").put("decision", "PENDING")))
+            .put("documents", JSONArray())
+            .put("status_history", JSONArray()),
+        ),
+      )
+      .put("holidays", JSONArray().put(JSONObject().put("holiday_date", "2027-01-01").put("name", "Tahun Baru")))
+      .put("balance_refs", JSONArray())
+      .put(
+        "balances",
+        JSONArray().put(
+          JSONObject()
+            .put("leave_type_id", "uuid-lt-annual")
+            .put("total_quota", 12.0)
+            .put("permanent_used", 2.0)
+            .put("pending_reserved", 1.0)
+            .put("expired_units", 0.0),
+        ),
+      )
+      .put("audit_logs", JSONArray())
+
+  @Test
+  fun testRemoteBootstrapMapperParsesServerPayloadAndBlocksCrossTenantLeak() {
+    val parsed = LeavePhase03ARemoteMapper.parseBootstrap(sampleBootstrapJson(tenantA), tenantA)
+    assertEquals(1, parsed.state.leaveTypes.size)
+    assertEquals(1, parsed.state.requests.size)
+    assertEquals("uuid-lr-1", parsed.state.requests.first().id)
+    assertEquals(LeaveLifecycleStatus.AWAITING_DOCUMENT, parsed.state.requests.first().status)
+    assertEquals(2, parsed.state.requests.first().version)
+    assertEquals(9.0, parsed.balanceSummaries.first().availableBalance ?: -1.0, 0.001)
+    assertTrue(parsed.state.holidays.containsKey(AttendanceDate(2027, 1, 1)))
+
+    // Cross-tenant row must be rejected with SecurityException
+    val leaked = runCatching {
+      LeavePhase03ARemoteMapper.parseBootstrap(sampleBootstrapJson(tenantA, rowTenantId = tenantB), tenantA)
+    }
+    assertTrue(leaked.isFailure)
+    assertTrue(leaked.exceptionOrNull() is SecurityException)
+  }
+
+  @Test
+  fun testLiveRepositoryUsesServerJsonAndFailsClosedOnRemoteError() {
+    val fakeAnonJwt = "eyJhbGciOiJIUzI1NiJ9.eyJyb2xlIjoiYW5vbiJ9.sig"
+    val cfg = SupabaseConfig("https://example-nexhr.supabase.co", fakeAnonJwt)
+    var nextResponse = AuthHttpResponse(200, sampleBootstrapJson(tenantA).toString())
+    val transport = object : AuthHttpTransport {
+      override suspend fun request(
+        method: String,
+        url: String,
+        headers: Map<String, String>,
+        body: String?,
+      ): AuthHttpResponse = nextResponse
+    }
+    val repo = NexLeavePhase03ARepository(
+      configProvider = { cfg },
+      remoteDataSource = SupabaseAttendanceCoreDataSource(configProvider = { cfg }, transport = transport),
+      suspendAccessTokenProvider = { "user-jwt-token" },
+    )
+
+    val boot = runBlocking { repo.refreshFromServer(empA) }
+    assertTrue(boot.isSuccess)
+    assertEquals("uuid-lr-1", boot.getOrThrow().requests.first().id)
+    assertEquals(LeaveSyncState.Ready, repo.syncState.value)
+
+    // Live mutation adopts server-returned UUID/version instead of drifting local UUID
+    nextResponse = AuthHttpResponse(
+      200,
+      JSONObject()
+        .put(
+          "leave_request",
+          JSONObject()
+            .put("id", "uuid-lr-server-99")
+            .put("tenant_id", tenantA)
+            .put("employee_id", "emp-a")
+            .put("leave_type_id", "uuid-lt-annual")
+            .put("start_date", "2027-01-20")
+            .put("end_date", "2027-01-20")
+            .put("duration_units", 1.0)
+            .put("working_days_count", 1)
+            .put("reason", "Server truth")
+            .put("status", "PENDING_APPROVAL")
+            .put("version", 1),
+        )
+        .toString(),
+    )
+    val created = runBlocking {
+      repo.submitLeaveRequest(
+        actor = empA,
+        leaveTypeId = "uuid-lt-annual",
+        startDate = AttendanceDate(2027, 1, 20),
+        endDate = AttendanceDate(2027, 1, 20),
+        reason = "Server truth",
+        idempotencyKey = "idem-live-1",
+        today = today,
+      )
+    }
+    assertTrue(created.isSuccess)
+    assertEquals("uuid-lr-server-99", created.getOrThrow().id)
+
+    // Live error fails closed without mutating local state
+    val beforeCount = runBlocking { repo.snapshotState().requests.size }
+    nextResponse = AuthHttpResponse(403, JSONObject().put("error", "Akses ditolak RLS").toString())
+    val failed = runBlocking {
+      repo.submitLeaveRequest(
+        actor = empA,
+        leaveTypeId = "uuid-lt-annual",
+        startDate = AttendanceDate(2027, 1, 22),
+        endDate = AttendanceDate(2027, 1, 22),
+        reason = "Harus gagal",
+        idempotencyKey = "idem-live-2",
+        today = today,
+      )
+    }
+    assertTrue(failed.isFailure)
+    assertEquals(beforeCount, runBlocking { repo.snapshotState().requests.size })
+
+    val refreshFail = runBlocking { repo.refreshFromServer(empA) }
+    assertTrue(refreshFail.isFailure)
+    assertTrue(repo.syncState.value is LeaveSyncState.Error)
+  }
+
+  @Test
+  fun testSqlAndEdgeGatewayPhase03ASecurityContractParity() {
+    val hardeningSql = resolveRepoFile("supabase/migrations/20261231_phase03a_leave_production_hardening.sql").readText()
+    val edgeFn = resolveRepoFile("supabase/functions/nexhr-attendance-gateway/index.ts").readText()
+
+    assertTrue(hardeningSql.contains("SET search_path = pg_catalog, public, auth, extensions, pg_temp"))
+    assertTrue(hardeningSql.contains("REVOKE ALL ON FUNCTION public.rpc_get_leave_bootstrap_v2(uuid, integer) FROM PUBLIC, anon;"))
+    assertTrue(hardeningSql.contains("WHEN v_needs_doc THEN 'AWAITING_DOCUMENT'"))
+    assertTrue(hardeningSql.contains("las_decision_chk"))
+    assertTrue(hardeningSql.contains("'NEEDS_REVISION'"))
+    assertTrue(hardeningSql.contains("leave_docs_storage_insert"))
+
+    assertTrue(edgeFn.contains("Valid UUID tenant_id is required"))
+    assertTrue(edgeFn.contains("case \"get_leave_bootstrap\""))
+    assertTrue(edgeFn.contains("rpc_get_leave_bootstrap_v2"))
+    assertTrue(edgeFn.contains("case \"list_leave_types\""))
+    assertTrue(edgeFn.contains("case \"list_leave_policies\""))
+    assertTrue(edgeFn.contains("case \"list_leave_holidays\""))
+    assertTrue(edgeFn.contains("case \"list_leave_audit_logs\""))
+    assertTrue(edgeFn.contains("signed_upload_token"))
+  }
+
+  @Test
+  fun testComposeUiErrorBannerShownWhenLiveSyncFails() {
+    var retried = false
+    composeTestRule.setContent {
+      NexHRTheme {
+        LeaveManagementHubScreen(
+          actor = empA,
+          state = baseStateWithAnnualQuota(),
+          summary = engine.buildDashboardSummary(baseStateWithAnnualQuota(), empA, today),
+          visibleRequests = emptyList(),
+          calendarItems = emptyList(),
+          calendarScope = LeaveCalendarScope.EMPLOYEE,
+          calendarViewMode = LeaveCalendarViewMode.MONTHLY,
+          canManageTypes = false,
+          canApprove = false,
+          today = today,
+          syncState = LeaveSyncState.Error("Gagal menghubungi server cuti."),
+          onRefresh = { retried = true },
+          onChangeCalendarScope = {},
+          onChangeCalendarMode = {},
+          onSubmitDraft = { _, cb -> cb(Result.success(Unit)) },
+          onDecide = { _, _, _, _, cb -> cb(Result.success(Unit)) },
+          onCancelOrWithdraw = { _, _, _, cb -> cb(Result.success(Unit)) },
+          onSaveType = { _, cb -> cb(Result.success(Unit)) },
+          onSavePolicy = { _, cb -> cb(Result.success(Unit)) },
+          onBack = {},
+        )
+      }
+    }
+    composeTestRule.onNodeWithTag("leave_hub_sync_error_banner").assertIsDisplayed()
+    composeTestRule.onNodeWithTag("leave_hub_retry_btn").performClick()
+    assertTrue(retried)
   }
 }

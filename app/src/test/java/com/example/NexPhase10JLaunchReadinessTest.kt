@@ -75,6 +75,13 @@ class NexPhase10JLaunchReadinessTest {
         "20261231_phase09a_immutable_legal_obligations.sql",
         "20261231_phase09a_legal_verification_rpc.sql",
         "20261231_phase09a_compliance_evidence_guard.sql",
+        "20261231_phase03a_leave_production_hardening.sql",
+        "20261231_phase03b_leave_balance_policy_engine.sql",
+        "20261231_phase03b_realtime_and_modify_sync.sql",
+        "20261231_phase03c_workforce_scheduling_engine.sql",
+        "20261231_phase03d_holiday_availability_engine.sql",
+        "20261231_phase03e_workforce_planning_engine.sql",
+        "20261231_phase03f_workforce_analytics_engine.sql",
       )
 
     val migrationsDir = resolveFile("supabase/migrations")

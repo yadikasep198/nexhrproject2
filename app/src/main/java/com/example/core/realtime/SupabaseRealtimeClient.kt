@@ -8,9 +8,12 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.channels.awaitClose
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.callbackFlow
-import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.emitAll
+import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.currentCoroutineContext
@@ -25,6 +28,14 @@ import java.util.concurrent.ConcurrentHashMap
 import org.json.JSONArray
 import org.json.JSONObject
 
+enum class RealtimeConnectionState(val label: String) {
+  DISCONNECTED("Terputus"),
+  CONNECTING("Menghubungkan"),
+  CONNECTED("Live"),
+  RECONNECTING("Menyambung ulang"),
+  ERROR("Gangguan Koneksi"),
+}
+
 data class SupabaseDatabaseChange(
   val schema: String,
   val table: String,
@@ -37,48 +48,85 @@ class SupabaseRealtimeClient(
   private val httpClient: OkHttpClient = OkHttpClient.Builder().build(),
 ) : Closeable {
 
+  private val _connectionState = MutableStateFlow(RealtimeConnectionState.DISCONNECTED)
+  val connectionState: StateFlow<RealtimeConnectionState> = _connectionState.asStateFlow()
+
   private val tenantTables = listOf(
     "announcement_audiences", "announcements", "anomaly_events", "anomaly_findings",
     "anomaly_investigations", "approval_instances", "approval_steps",
     "attendance_clarification_requests", "attendance_corrections", "attendance_daily_summaries",
     "attendance_events", "attendance_exception_records", "attendance_records",
-    "attendance_selfie_evidence", "branches", "companies", "customer_feedback", "departments",
-    "divisions", "employee_activity_logs", "employee_documents", "employee_employment_history",
+    "attendance_selfie_evidence", "branches", "calendar_events", "calendar_publications",
+    "companies", "customer_feedback", "departments",
+    "divisions", "employee_activity_logs", "employee_availability_overrides", "employee_documents", "employee_employment_history",
     "employee_lifecycle_events", "employee_movements", "employee_profile_correction_requests",
     "employee_tasks", "employees", "experience_analytics_snapshots", "holiday_calendars",
-    "hr_cases", "hr_requests", "job_levels", "leave_approval_steps", "leave_calendar_entries",
-    "leave_requests", "leave_status_history", "leave_transactions", "memberships", "notifications",
+    "hr_cases", "hr_requests", "job_levels", "leave_accrual_rules", "leave_accrual_runs",
+    "leave_approval_steps", "leave_audit_logs", "leave_calendar_entries", "leave_policies",
+    "leave_policy_activation_history", "leave_request_attachments",
+    "leave_request_balance_references", "leave_requests", "leave_status_history",
+    "leave_transactions", "leave_types", "memberships", "notifications",
     "overtime_approval_history", "overtime_calculation_results", "overtime_execution_records",
     "overtime_payroll_references", "overtime_requests", "payroll_corrections", "payroll_periods",
     "payroll_run_items", "payroll_runs", "payslips", "positions", "reporting_lines",
-    "schedule_assignment_history", "schedule_assignments", "schedule_exceptions",
-    "self_service_requests", "shift_assignments", "shifts", "support_ticket_messages",
+    "schedule_approval_steps", "schedule_assignment_history", "schedule_assignments",
+    "schedule_conflicts", "schedule_events", "schedule_exceptions",
+    "self_service_requests", "shift_assignments", "shift_exchange_requests",
+    "shift_rotation_rules", "shift_rotation_runs", "shifts", "support_ticket_messages",
     "support_tickets", "tenant_lifecycle_events", "tenant_onboarding_journeys",
     "tenant_onboarding_steps", "tenant_onboarding_tasks", "work_schedules", "workflow_assignments",
+    "workforce_analytics_events", "workforce_analytics_preferences",
+    "workforce_analytics_snapshots", "workforce_capacity_snapshots",
+    "workforce_demand_plans", "workforce_demand_requirements",
+    "workforce_forecasts", "workforce_gap_analyses", "workforce_insights",
+    "workforce_optimization_recommendations", "workforce_optimization_runs",
+    "workforce_plan_approvals", "workforce_plan_revisions",
+    "workforce_planning_events", "workforce_planning_scenarios",
+    "workforce_report_definitions", "workforce_report_exports",
+    "workforce_report_runs", "working_day_policies",
   )
 
   private val activeSockets = ConcurrentHashMap.newKeySet<WebSocket>()
+  private val activeTenantTopics = ConcurrentHashMap<String, Boolean>()
 
   fun observeTenantChanges(
     tenantId: String,
     accessTokenProvider: suspend () -> String?,
   ): Flow<SupabaseDatabaseChange> = flow {
     require(tenantId.isNotBlank()) { "Tenant aktif wajib tersedia untuk Realtime." }
+    // Prevent duplicate concurrent listeners for the same tenant on this client instance.
+    if (activeTenantTopics.putIfAbsent(tenantId, true) != null) {
+      return@flow
+    }
     var retryAttempt = 0
-    while (currentCoroutineContext().isActive) {
-      try {
-        val accessToken = accessTokenProvider()?.takeIf(String::isNotBlank)
-          ?: throw IllegalStateException("Access token tidak tersedia untuk Realtime.")
-        emitAll(connectOnce(tenantId, accessToken, accessTokenProvider))
-        retryAttempt = 0
-      } catch (cancelled: CancellationException) {
-        throw cancelled
-      } catch (_: Exception) {
-        retryAttempt += 1
+    var hasConnectedOnce = false
+    try {
+      while (currentCoroutineContext().isActive) {
+        try {
+          _connectionState.value =
+            if (hasConnectedOnce) RealtimeConnectionState.RECONNECTING
+            else RealtimeConnectionState.CONNECTING
+          val accessToken = accessTokenProvider()?.takeIf(String::isNotBlank)
+            ?: throw IllegalStateException("Access token tidak tersedia untuk Realtime.")
+          emitAll(connectOnce(tenantId, accessToken, accessTokenProvider, isReconnect = hasConnectedOnce))
+          hasConnectedOnce = true
+          retryAttempt = 0
+        } catch (cancelled: CancellationException) {
+          throw cancelled
+        } catch (_: Exception) {
+          retryAttempt += 1
+          _connectionState.value =
+            if (hasConnectedOnce) RealtimeConnectionState.RECONNECTING
+            else RealtimeConnectionState.ERROR
+        }
+        if (currentCoroutineContext().isActive) {
+          hasConnectedOnce = true
+          delay((1_000L shl retryAttempt.coerceAtMost(5)).coerceAtMost(30_000L))
+        }
       }
-      if (currentCoroutineContext().isActive) {
-        delay((1_000L shl retryAttempt.coerceAtMost(5)).coerceAtMost(30_000L))
-      }
+    } finally {
+      activeTenantTopics.remove(tenantId)
+      _connectionState.value = RealtimeConnectionState.DISCONNECTED
     }
   }
 
@@ -86,6 +134,7 @@ class SupabaseRealtimeClient(
     tenantId: String,
     accessToken: String,
     accessTokenProvider: suspend () -> String?,
+    isReconnect: Boolean,
   ): Flow<SupabaseDatabaseChange> = callbackFlow {
     val output = this
     val config = configProvider()
@@ -159,8 +208,26 @@ class SupabaseRealtimeClient(
         val message = runCatching { JSONObject(text) }.getOrNull() ?: return
         val event = message.optString("event")
         val payload = message.optJSONObject("payload") ?: JSONObject()
-        if (event == "phx_reply" && payload.optString("status") == "error") {
-          output.close(IllegalStateException("Realtime channel join rejected"))
+        if (event == "phx_reply" && message.optString("topic") == topic) {
+          val status = payload.optString("status")
+          if (status == "error") {
+            _connectionState.value = RealtimeConnectionState.ERROR
+            output.close(IllegalStateException("Realtime channel join rejected"))
+            return
+          }
+          if (status == "ok") {
+            _connectionState.value = RealtimeConnectionState.CONNECTED
+            if (isReconnect) {
+              output.trySend(
+                SupabaseDatabaseChange(
+                  schema = "system",
+                  table = RECONNECT_RESYNC_TABLE,
+                  event = "RESYNC",
+                  commitTimestamp = null,
+                ),
+              )
+            }
+          }
           return
         }
         if (event != "postgres_changes") return
@@ -194,6 +261,7 @@ class SupabaseRealtimeClient(
 
       override fun onFailure(webSocket: WebSocket, t: Throwable, response: okhttp3.Response?) {
         activeSockets.remove(webSocket)
+        _connectionState.value = RealtimeConnectionState.RECONNECTING
         output.close(t)
       }
     }
@@ -209,6 +277,81 @@ class SupabaseRealtimeClient(
   override fun close() {
     activeSockets.toList().forEach { it.close(1000, "NexHR realtime scope ended") }
     activeSockets.clear()
+    activeTenantTopics.clear()
+    _connectionState.value = RealtimeConnectionState.DISCONNECTED
     httpClient.dispatcher.cancelAll()
+  }
+
+  companion object {
+    const val RECONNECT_RESYNC_TABLE = "__reconnected__"
+    val LEAVE_BALANCE_TABLES = setOf(
+      "leave_transactions",
+      "leave_request_balance_references",
+      "leave_requests",
+      "leave_policies",
+      "leave_policy_activation_history",
+      "leave_accrual_rules",
+      "leave_accrual_runs",
+      "leave_types",
+    )
+    val SCHEDULING_TABLES = setOf(
+      "shifts",
+      "work_schedules",
+      "schedule_assignments",
+      "schedule_assignment_history",
+      "schedule_exceptions",
+      "shift_rotation_rules",
+      "shift_rotation_runs",
+      "shift_exchange_requests",
+      "schedule_conflicts",
+      "schedule_approval_steps",
+      "schedule_events",
+      "overtime_requests",
+    )
+    val CALENDAR_TABLES = setOf(
+      "holiday_calendars",
+      "working_day_policies",
+      "employee_availability_overrides",
+      "calendar_publications",
+      "calendar_events",
+      "leave_requests",
+      "schedule_assignments",
+    )
+    val PLANNING_TABLES = setOf(
+      "workforce_demand_plans",
+      "workforce_demand_requirements",
+      "workforce_plan_approvals",
+      "workforce_plan_revisions",
+      "workforce_planning_scenarios",
+      "workforce_optimization_runs",
+      "workforce_optimization_recommendations",
+      "workforce_capacity_snapshots",
+      "workforce_gap_analyses",
+      "workforce_forecasts",
+      "workforce_planning_events",
+    )
+    val ANALYTICS_TABLES = setOf(
+      "workforce_analytics_preferences",
+      "workforce_analytics_snapshots",
+      "workforce_report_definitions",
+      "workforce_report_runs",
+      "workforce_report_exports",
+      "workforce_insights",
+      "workforce_analytics_events",
+    )
+    val ANALYTICS_SOURCE_TABLES = setOf(
+      "attendance_daily_summaries",
+      "attendance_records",
+      "overtime_requests",
+      "leave_requests",
+      "leave_transactions",
+      "schedule_assignments",
+      "schedule_conflicts",
+      "employee_movements",
+      "employees",
+      "workforce_gap_analyses",
+      "workforce_capacity_snapshots",
+      "workforce_forecasts",
+    )
   }
 }

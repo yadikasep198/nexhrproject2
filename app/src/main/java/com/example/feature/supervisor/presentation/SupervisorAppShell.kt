@@ -132,6 +132,10 @@ fun SupervisorAppShell(
   var showExperienceHub by remember { mutableStateOf(false) }
   var showExceptionHub by remember { mutableStateOf(false) }
   var showLeaveHub by remember { mutableStateOf(false) }
+  var showSchedulingHub by remember { mutableStateOf(false) }
+  var showCalendarHub by remember { mutableStateOf(false) }
+  var showPlanningHub by remember { mutableStateOf(false) }
+  var showAnalyticsHub by remember { mutableStateOf(false) }
   val snackbarHostState = remember { SnackbarHostState() }
 
   LaunchedEffect(state.feedbackMessage) {
@@ -353,6 +357,30 @@ fun SupervisorAppShell(
                         ) {
                           Text("Cuti Tim", color = NexColors.PrimaryDark, fontWeight = FontWeight.SemiBold)
                         }
+                        TextButton(
+                          onClick = { showSchedulingHub = true },
+                          modifier = Modifier.heightIn(min = 48.dp).testTag("sup_open_scheduling_hub_btn"),
+                        ) {
+                          Text("Jadwal Shift", color = NexColors.PrimaryDark, fontWeight = FontWeight.SemiBold)
+                        }
+                        TextButton(
+                          onClick = { showCalendarHub = true },
+                          modifier = Modifier.heightIn(min = 48.dp).testTag("sup_open_calendar_hub_btn"),
+                        ) {
+                          Text("Kalender & Libur", color = NexColors.PrimaryDark, fontWeight = FontWeight.SemiBold)
+                        }
+                        TextButton(
+                          onClick = { showPlanningHub = true },
+                          modifier = Modifier.heightIn(min = 48.dp).testTag("sup_open_planning_hub_btn"),
+                        ) {
+                          Text("Perencanaan SDM", color = NexColors.PrimaryDark, fontWeight = FontWeight.SemiBold)
+                        }
+                        TextButton(
+                          onClick = { showAnalyticsHub = true },
+                          modifier = Modifier.heightIn(min = 48.dp).testTag("sup_open_analytics_hub_btn"),
+                        ) {
+                          Text("Analitik & Laporan", color = NexColors.PrimaryDark, fontWeight = FontWeight.SemiBold)
+                        }
                       }
                     }
                   }
@@ -512,7 +540,76 @@ fun SupervisorAppShell(
           departmentId = state.context.departmentId,
           branchId = state.context.branchId,
         ),
+      accessTokenProvider = authViewModel?.let { vm -> { vm.currentAccessToken() } },
       onBack = { showLeaveHub = false },
+    )
+  }
+  if (showSchedulingHub) {
+    com.example.feature.scheduling.ui.WorkforceSchedulingHubHost(
+      actor =
+        com.example.feature.attendance.core.AttendanceActorContext(
+          authUserId = state.context.supervisorEmployeeId,
+          tenantId = state.context.tenantId,
+          companyName = state.context.companyName,
+          role = NexRole.SUPERVISOR,
+          fullName = state.context.supervisorName,
+          employeeId = state.context.supervisorEmployeeId,
+          departmentId = state.context.departmentId,
+          branchId = state.context.branchId,
+        ),
+      accessTokenProvider = authViewModel?.let { vm -> { vm.currentAccessToken() } },
+      onBack = { showSchedulingHub = false },
+    )
+  }
+  if (showCalendarHub) {
+    com.example.feature.calendar.ui.HolidayAvailabilityHubHost(
+      actor =
+        com.example.feature.attendance.core.AttendanceActorContext(
+          authUserId = state.context.supervisorEmployeeId,
+          tenantId = state.context.tenantId,
+          companyName = state.context.companyName,
+          role = NexRole.SUPERVISOR,
+          fullName = state.context.supervisorName,
+          employeeId = state.context.supervisorEmployeeId,
+          departmentId = state.context.departmentId,
+          branchId = state.context.branchId,
+        ),
+      accessTokenProvider = authViewModel?.let { vm -> { vm.currentAccessToken() } },
+      onBack = { showCalendarHub = false },
+    )
+  }
+  if (showPlanningHub) {
+    com.example.feature.planning.ui.WorkforcePlanningHubHost(
+      actor =
+        com.example.feature.attendance.core.AttendanceActorContext(
+          authUserId = state.context.supervisorEmployeeId,
+          tenantId = state.context.tenantId,
+          companyName = state.context.companyName,
+          role = NexRole.SUPERVISOR,
+          fullName = state.context.supervisorName,
+          employeeId = state.context.supervisorEmployeeId,
+          departmentId = state.context.departmentId,
+          branchId = state.context.branchId,
+        ),
+      accessTokenProvider = authViewModel?.let { vm -> { vm.currentAccessToken() } },
+      onBack = { showPlanningHub = false },
+    )
+  }
+  if (showAnalyticsHub) {
+    com.example.feature.analytics.ui.AnalyticsHubHost(
+      actor =
+        com.example.feature.attendance.core.AttendanceActorContext(
+          authUserId = state.context.supervisorEmployeeId,
+          tenantId = state.context.tenantId,
+          companyName = state.context.companyName,
+          role = NexRole.SUPERVISOR,
+          fullName = state.context.supervisorName,
+          employeeId = state.context.supervisorEmployeeId,
+          departmentId = state.context.departmentId,
+          branchId = state.context.branchId,
+        ),
+      accessTokenProvider = authViewModel?.let { vm -> { vm.currentAccessToken() } },
+      onBack = { showAnalyticsHub = false },
     )
   }
 }

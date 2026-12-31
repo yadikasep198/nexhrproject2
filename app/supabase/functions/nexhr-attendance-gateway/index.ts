@@ -62,10 +62,13 @@ Deno.serve(async (req: Request) => {
     return jsonResponse({ error: "Invalid JSON payload" }, 400, origin);
   }
 
+  const isUuid = (v: string): boolean =>
+    /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(v);
+  const isIsoDate = (v: string): boolean => /^\d{4}-\d{2}-\d{2}$/.test(v);
   const action = String(payload.action ?? "").trim();
   const tenantId = String(payload.tenant_id ?? "").trim();
-  if (!tenantId) {
-    return jsonResponse({ error: "tenant_id is required" }, 400, origin);
+  if (!isUuid(tenantId)) {
+    return jsonResponse({ error: "Valid UUID tenant_id is required" }, 400, origin);
   }
 
   try {
@@ -1043,12 +1046,61 @@ Deno.serve(async (req: Request) => {
         if (error) return jsonResponse({ error: error.message }, 400, origin);
         return jsonResponse(data, 200, origin);
       }
+      case "get_leave_bootstrap": {
+        const { data, error } = await supabase.rpc("rpc_get_leave_bootstrap_v2", {
+          p_tenant_id: tenantId,
+          p_limit: Math.min(Math.max(Number(payload.limit ?? 200), 1), 200),
+        });
+        if (error) return jsonResponse({ error: error.message }, 403, origin);
+        return jsonResponse(data, 200, origin);
+      }
+      case "list_leave_types": {
+        const { data, error } = await supabase
+          .from("leave_types")
+          .select("*")
+          .eq("tenant_id", tenantId)
+          .order("sort_order", { ascending: true })
+          .order("code", { ascending: true });
+        if (error) return jsonResponse({ error: error.message }, 403, origin);
+        return jsonResponse({ items: data ?? [] }, 200, origin);
+      }
+      case "list_leave_policies": {
+        let query = supabase
+          .from("leave_policies")
+          .select("*")
+          .eq("tenant_id", tenantId)
+          .order("leave_type_id", { ascending: true })
+          .order("version", { ascending: false });
+        if (payload.leave_type_id) query = query.eq("leave_type_id", String(payload.leave_type_id));
+        const { data, error } = await query;
+        if (error) return jsonResponse({ error: error.message }, 403, origin);
+        return jsonResponse({ items: data ?? [] }, 200, origin);
+      }
+      case "list_leave_holidays": {
+        const { data, error } = await supabase
+          .from("holiday_calendars")
+          .select("holiday_date,name,is_national,tenant_id")
+          .or(`tenant_id.is.null,tenant_id.eq.${tenantId}`)
+          .order("holiday_date", { ascending: true });
+        if (error) return jsonResponse({ error: error.message }, 403, origin);
+        return jsonResponse({ items: data ?? [] }, 200, origin);
+      }
+      case "list_leave_audit_logs": {
+        const { data, error } = await supabase
+          .from("leave_audit_logs")
+          .select("*")
+          .eq("tenant_id", tenantId)
+          .order("created_at", { ascending: false })
+          .limit(Math.min(Math.max(Number(payload.limit ?? 100), 1), 200));
+        if (error) return jsonResponse({ error: error.message }, 403, origin);
+        return jsonResponse({ items: data ?? [] }, 200, origin);
+      }
       case "list_leave_requests": {
         let query = supabase
           .from("leave_requests")
           .select("*")
           .eq("tenant_id", tenantId)
-          .order("submitted_at", { ascending: false })
+          .order("updated_at", { ascending: false })
           .limit(Math.min(Math.max(Number(payload.limit ?? 50), 1), 200));
         if (payload.employee_id) query = query.eq("employee_id", String(payload.employee_id));
         if (payload.status) query = query.eq("status", String(payload.status));
@@ -1162,8 +1214,14 @@ Deno.serve(async (req: Request) => {
           return jsonResponse({ error: "Failed to allocate private storage path" }, 500, origin);
         }
         const signed = await supabase.storage.from(bucket).createSignedUploadUrl(objectPath);
-        if (signed.error) return jsonResponse({ error: signed.error.message }, 502, origin);
-        return jsonResponse({ ...rec, signed_upload_url: signed.data?.signedUrl ?? null }, 200, origin);
+        if (signed.error || !signed.data?.signedUrl) {
+          return jsonResponse({ error: signed.error?.message ?? "Failed to create signed upload URL" }, 502, origin);
+        }
+        return jsonResponse({
+          ...rec,
+          signed_upload_url: signed.data.signedUrl,
+          signed_upload_token: signed.data.token ?? null,
+        }, 200, origin);
       }
       case "get_leave_document_urls": {
         const requestId = String(payload.leave_request_id ?? "").trim();
@@ -1197,6 +1255,856 @@ Deno.serve(async (req: Request) => {
           p_tenant_id: tenantId,
           p_attachment_id: attachmentId,
           p_reason: String(payload.reason ?? ""),
+        });
+        if (error) return jsonResponse({ error: error.message }, 403, origin);
+        return jsonResponse(data, 200, origin);
+      }
+      case "upsert_leave_accrual_rule": {
+        const policyId = String(payload.leave_policy_id ?? "").trim();
+        const effFrom = String(payload.effective_from ?? "").trim();
+        if (!isUuid(policyId) || !isIsoDate(effFrom)) {
+          return jsonResponse({ error: "Valid leave_policy_id UUID and effective_from (YYYY-MM-DD) are required" }, 400, origin);
+        }
+        const { data, error } = await supabase.rpc("rpc_upsert_leave_accrual_rule_v2", {
+          p_tenant_id: tenantId,
+          p_leave_policy_id: policyId,
+          p_accrual_frequency: String(payload.accrual_frequency ?? "ANNUAL"),
+          p_amount_per_cycle: Number(payload.amount_per_cycle ?? 0),
+          p_max_balance_cap: payload.max_balance_cap ?? null,
+          p_prorate_on_join: Boolean(payload.prorate_on_join ?? true),
+          p_proration_method: String(payload.proration_method ?? "MONTHLY_JOIN_DATE"),
+          p_carry_over_enabled: Boolean(payload.carry_over_enabled ?? false),
+          p_max_carry_over_units: Number(payload.max_carry_over_units ?? 0),
+          p_carry_over_expiry_months: payload.carry_over_expiry_months ?? null,
+          p_expiration_months: payload.expiration_months ?? null,
+          p_min_service_months: Number(payload.min_service_months ?? 0),
+          p_eligible_employment_statuses: Array.isArray(payload.eligible_employment_statuses)
+            ? payload.eligible_employment_statuses
+            : ["PKWTT", "PKWT", "PROBATION"],
+          p_eligible_job_level_codes: Array.isArray(payload.eligible_job_level_codes)
+            ? payload.eligible_job_level_codes
+            : [],
+          p_effective_from: effFrom,
+          p_effective_to: payload.effective_to ?? null,
+          p_is_active: Boolean(payload.is_active ?? true),
+        });
+        if (error) return jsonResponse({ error: error.message }, 400, origin);
+        return jsonResponse(data, 200, origin);
+      }
+      case "set_leave_policy_active": {
+        const policyId = String(payload.leave_policy_id ?? "").trim();
+        if (!isUuid(policyId)) {
+          return jsonResponse({ error: "Valid leave_policy_id UUID is required" }, 400, origin);
+        }
+        const { data, error } = await supabase.rpc("rpc_set_leave_policy_active_v2", {
+          p_tenant_id: tenantId,
+          p_leave_policy_id: policyId,
+          p_is_active: Boolean(payload.is_active ?? true),
+          p_reason: String(payload.reason ?? ""),
+        });
+        if (error) return jsonResponse({ error: error.message }, 400, origin);
+        return jsonResponse(data, 200, origin);
+      }
+      case "grant_opening_balance": {
+        const employeeId = String(payload.employee_id ?? "").trim();
+        const leaveTypeId = String(payload.leave_type_id ?? "").trim();
+        const effectiveDate = String(payload.effective_date ?? "").trim();
+        const idempotencyKey = String(payload.idempotency_key ?? "").trim();
+        if (!isUuid(employeeId) || !isUuid(leaveTypeId) || !isIsoDate(effectiveDate) || !idempotencyKey) {
+          return jsonResponse({ error: "Valid employee_id, leave_type_id, effective_date, and idempotency_key are required" }, 400, origin);
+        }
+        const { data, error } = await supabase.rpc("rpc_grant_opening_balance_v2", {
+          p_tenant_id: tenantId,
+          p_employee_id: employeeId,
+          p_leave_type_id: leaveTypeId,
+          p_quantity: Number(payload.quantity ?? 0),
+          p_effective_date: effectiveDate,
+          p_expires_at: payload.expires_at ?? null,
+          p_reason: String(payload.reason ?? ""),
+          p_idempotency_key: idempotencyKey,
+        });
+        if (error) return jsonResponse({ error: error.message }, 400, origin);
+        return jsonResponse(data, 200, origin);
+      }
+      case "adjust_leave_balance": {
+        const employeeId = String(payload.employee_id ?? "").trim();
+        const leaveTypeId = String(payload.leave_type_id ?? "").trim();
+        const effectiveDate = String(payload.effective_date ?? "").trim();
+        const idempotencyKey = String(payload.idempotency_key ?? "").trim();
+        const revTxId = payload.reverses_transaction_id ? String(payload.reverses_transaction_id).trim() : null;
+        if (!isUuid(employeeId) || !isUuid(leaveTypeId) || !isIsoDate(effectiveDate) || !idempotencyKey) {
+          return jsonResponse({ error: "Valid employee_id, leave_type_id, effective_date, and idempotency_key are required" }, 400, origin);
+        }
+        if (revTxId && !isUuid(revTxId)) {
+          return jsonResponse({ error: "reverses_transaction_id must be a valid UUID" }, 400, origin);
+        }
+        const { data, error } = await supabase.rpc("rpc_adjust_leave_balance_v2", {
+          p_tenant_id: tenantId,
+          p_employee_id: employeeId,
+          p_leave_type_id: leaveTypeId,
+          p_quantity: Number(payload.quantity ?? 0),
+          p_effective_date: effectiveDate,
+          p_reason: String(payload.reason ?? ""),
+          p_idempotency_key: idempotencyKey,
+          p_is_reversal: Boolean(payload.is_reversal ?? false),
+          p_reverses_transaction_id: revTxId,
+        });
+        if (error) return jsonResponse({ error: error.message }, 400, origin);
+        return jsonResponse(data, 200, origin);
+      }
+      case "run_leave_accrual": {
+        const leaveTypeId = String(payload.leave_type_id ?? "").trim();
+        const periodKey = String(payload.period_key ?? "").trim();
+        const asOfDate = String(payload.as_of_date ?? "").trim();
+        const idempotencyKey = String(payload.idempotency_key ?? "").trim();
+        if (!isUuid(leaveTypeId) || !periodKey || !isIsoDate(asOfDate) || !idempotencyKey) {
+          return jsonResponse({ error: "Valid leave_type_id, period_key, as_of_date, and idempotency_key are required" }, 400, origin);
+        }
+        const { data, error } = await supabase.rpc("rpc_run_leave_accrual_v2", {
+          p_tenant_id: tenantId,
+          p_leave_type_id: leaveTypeId,
+          p_period_key: periodKey,
+          p_as_of_date: asOfDate,
+          p_idempotency_key: idempotencyKey,
+        });
+        if (error) return jsonResponse({ error: error.message }, 400, origin);
+        return jsonResponse(data, 200, origin);
+      }
+      case "run_leave_carry_over_expiration": {
+        const leaveTypeId = String(payload.leave_type_id ?? "").trim();
+        const periodKey = String(payload.period_key ?? "").trim();
+        const asOfDate = String(payload.as_of_date ?? "").trim();
+        const idempotencyKey = String(payload.idempotency_key ?? "").trim();
+        if (!isUuid(leaveTypeId) || !periodKey || !isIsoDate(asOfDate) || !idempotencyKey) {
+          return jsonResponse({ error: "Valid leave_type_id, period_key, as_of_date, and idempotency_key are required" }, 400, origin);
+        }
+        const { data, error } = await supabase.rpc("rpc_run_leave_carry_over_and_expiration_v2", {
+          p_tenant_id: tenantId,
+          p_leave_type_id: leaveTypeId,
+          p_period_key: periodKey,
+          p_as_of_date: asOfDate,
+          p_idempotency_key: idempotencyKey,
+        });
+        if (error) return jsonResponse({ error: error.message }, 400, origin);
+        return jsonResponse(data, 200, origin);
+      }
+      case "reconcile_leave_balance_ledger": {
+        const empId = payload.employee_id ? String(payload.employee_id).trim() : null;
+        const typeId = payload.leave_type_id ? String(payload.leave_type_id).trim() : null;
+        if ((empId && !isUuid(empId)) || (typeId && !isUuid(typeId))) {
+          return jsonResponse({ error: "employee_id and leave_type_id must be valid UUIDs" }, 400, origin);
+        }
+        const { data, error } = await supabase.rpc("rpc_reconcile_leave_balance_ledger_v2", {
+          p_tenant_id: tenantId,
+          p_employee_id: empId,
+          p_leave_type_id: typeId,
+        });
+        if (error) return jsonResponse({ error: error.message }, 403, origin);
+        return jsonResponse(data, 200, origin);
+      }
+      case "get_leave_balance_detail": {
+        const empId = payload.employee_id ? String(payload.employee_id).trim() : null;
+        const typeId = payload.leave_type_id ? String(payload.leave_type_id).trim() : null;
+        if ((empId && !isUuid(empId)) || (typeId && !isUuid(typeId))) {
+          return jsonResponse({ error: "employee_id and leave_type_id must be valid UUIDs" }, 400, origin);
+        }
+        const { data, error } = await supabase.rpc("rpc_get_leave_balance_detail_v2", {
+          p_tenant_id: tenantId,
+          p_employee_id: empId,
+          p_leave_type_id: typeId,
+          p_tx_limit: Math.min(Math.max(Number(payload.tx_limit ?? 100), 1), 200),
+        });
+        if (error) return jsonResponse({ error: error.message }, 403, origin);
+        return jsonResponse(data, 200, origin);
+      }
+      case "get_hr_leave_balance_overview": {
+        const typeId = payload.leave_type_id ? String(payload.leave_type_id).trim() : null;
+        if (typeId && !isUuid(typeId)) {
+          return jsonResponse({ error: "leave_type_id must be a valid UUID" }, 400, origin);
+        }
+        const { data, error } = await supabase.rpc("rpc_get_hr_leave_balance_overview_v2", {
+          p_tenant_id: tenantId,
+          p_leave_type_id: typeId,
+          p_limit: Math.min(Math.max(Number(payload.limit ?? 100), 1), 200),
+        });
+        if (error) return jsonResponse({ error: error.message }, 403, origin);
+        return jsonResponse(data, 200, origin);
+      }
+      // ── Phase 03C: Workforce Scheduling Engine ──────────────────────────────
+      case "sched_bootstrap": {
+        const startDate = payload.start_date ? String(payload.start_date).trim() : null;
+        const endDate = payload.end_date ? String(payload.end_date).trim() : null;
+        if ((startDate && !isIsoDate(startDate)) || (endDate && !isIsoDate(endDate))) {
+          return jsonResponse({ error: "start_date and end_date must be YYYY-MM-DD" }, 400, origin);
+        }
+        const { data, error } = await supabase.rpc("rpc_get_scheduling_bootstrap_v2", {
+          p_tenant_id: tenantId,
+          ...(startDate ? { p_start_date: startDate } : {}),
+          ...(endDate ? { p_end_date: endDate } : {}),
+        });
+        if (error) return jsonResponse({ error: error.message }, 403, origin);
+        return jsonResponse(data, 200, origin);
+      }
+      case "sched_upsert_shift": {
+        const shiftId = payload.shift_id ? String(payload.shift_id).trim() : null;
+        const branchId = payload.branch_id ? String(payload.branch_id).trim() : null;
+        const deptId = payload.department_id ? String(payload.department_id).trim() : null;
+        if ((shiftId && !isUuid(shiftId)) || (branchId && !isUuid(branchId)) || (deptId && !isUuid(deptId))) {
+          return jsonResponse({ error: "shift_id, branch_id, and department_id must be valid UUIDs" }, 400, origin);
+        }
+        const { data, error } = await supabase.rpc("rpc_upsert_shift_definition_v2", {
+          p_tenant_id: tenantId,
+          p_shift_id: shiftId,
+          p_code: payload.code ?? null,
+          p_name: payload.name ?? null,
+          p_shift_type: String(payload.shift_type ?? "REGULAR"),
+          p_shift_pattern: String(payload.shift_pattern ?? "FIXED"),
+          p_start_time: String(payload.start_time ?? "08:00"),
+          p_end_time: String(payload.end_time ?? "17:00"),
+          p_break_minutes: Number(payload.break_minutes ?? 60),
+          p_paid_break: Boolean(payload.paid_break ?? false),
+          p_deduct_break_from_work: Boolean(payload.deduct_break_from_work ?? true),
+          p_work_duration_target_minutes: Number(payload.work_duration_target_minutes ?? 480),
+          p_applicable_days: Array.isArray(payload.applicable_days) ? payload.applicable_days : [1, 2, 3, 4, 5],
+          p_is_overnight: Boolean(payload.is_overnight ?? false),
+          p_timezone_id: String(payload.timezone_id ?? "Asia/Jakarta"),
+          p_effective_date: payload.effective_date && isIsoDate(String(payload.effective_date)) ? String(payload.effective_date) : null,
+          p_expiration_date: payload.expiration_date && isIsoDate(String(payload.expiration_date)) ? String(payload.expiration_date) : null,
+          p_branch_id: branchId,
+          p_department_id: deptId,
+          p_is_active: Boolean(payload.is_active ?? true),
+          p_archive: Boolean(payload.archive ?? false),
+        });
+        if (error) return jsonResponse({ error: error.message }, 400, origin);
+        return jsonResponse(data, 200, origin);
+      }
+      case "sched_manage_schedule": {
+        const scheduleId = payload.schedule_id ? String(payload.schedule_id).trim() : null;
+        const shiftId = payload.default_shift_id ? String(payload.default_shift_id).trim() : null;
+        const branchId = payload.branch_id ? String(payload.branch_id).trim() : null;
+        const deptId = payload.department_id ? String(payload.department_id).trim() : null;
+        const targetId = payload.scope_target_id ? String(payload.scope_target_id).trim() : null;
+        if ((scheduleId && !isUuid(scheduleId)) || (shiftId && !isUuid(shiftId)) ||
+            (branchId && !isUuid(branchId)) || (deptId && !isUuid(deptId)) || (targetId && !isUuid(targetId))) {
+          return jsonResponse({ error: "Invalid UUID field in schedule request" }, 400, origin);
+        }
+        const { data, error } = await supabase.rpc("rpc_manage_work_schedule_v2", {
+          p_tenant_id: tenantId,
+          p_action: String(payload.schedule_action ?? "UPSERT"),
+          p_schedule_id: scheduleId,
+          p_code: payload.code ?? null,
+          p_name: payload.name ?? null,
+          p_description: String(payload.description ?? ""),
+          p_default_shift_id: shiftId,
+          p_schedule_period: String(payload.schedule_period ?? "WEEKLY"),
+          p_scope_type: String(payload.scope_type ?? "BRANCH"),
+          p_scope_target_id: targetId,
+          p_branch_id: branchId,
+          p_department_id: deptId,
+          p_working_days: Array.isArray(payload.working_days) ? payload.working_days : [1, 2, 3, 4, 5],
+          p_timezone_id: String(payload.timezone_id ?? "Asia/Jakarta"),
+          p_effective_from: payload.effective_from && isIsoDate(String(payload.effective_from)) ? String(payload.effective_from) : null,
+          p_effective_to: payload.effective_to && isIsoDate(String(payload.effective_to)) ? String(payload.effective_to) : null,
+          p_is_rotating: Boolean(payload.is_rotating ?? false),
+          p_is_flexible: Boolean(payload.is_flexible ?? false),
+          p_comment: String(payload.comment ?? ""),
+        });
+        if (error) return jsonResponse({ error: error.message }, 400, origin);
+        return jsonResponse(data, 200, origin);
+      }
+      case "sched_assign_shift": {
+        const shiftId = payload.shift_id ? String(payload.shift_id).trim() : null;
+        const scheduleId = payload.work_schedule_id ? String(payload.work_schedule_id).trim() : null;
+        const deactivateId = payload.deactivate_assignment_id ? String(payload.deactivate_assignment_id).trim() : null;
+        const targetIds: string[] = Array.isArray(payload.target_ids) ? payload.target_ids.map((v: unknown) => String(v).trim()) : [];
+        if ((shiftId && !isUuid(shiftId)) || (scheduleId && !isUuid(scheduleId)) ||
+            (deactivateId && !isUuid(deactivateId)) || targetIds.some((id) => !isUuid(id))) {
+          return jsonResponse({ error: "Invalid UUID field in shift assignment request" }, 400, origin);
+        }
+        const { data, error } = await supabase.rpc("rpc_assign_shift_v2", {
+          p_tenant_id: tenantId,
+          p_scope_type: String(payload.scope_type ?? "EMPLOYEE"),
+          p_target_ids: targetIds,
+          p_shift_id: shiftId,
+          p_work_schedule_id: scheduleId,
+          p_effective_from: payload.effective_from && isIsoDate(String(payload.effective_from)) ? String(payload.effective_from) : null,
+          p_effective_to: payload.effective_to && isIsoDate(String(payload.effective_to)) ? String(payload.effective_to) : null,
+          p_status: String(payload.status ?? "PUBLISHED"),
+          p_replace_overlapping: Boolean(payload.replace_overlapping ?? true),
+          p_deactivate_assignment_id: deactivateId,
+          p_reason: String(payload.reason ?? ""),
+          p_idempotency_key: payload.idempotency_key ? String(payload.idempotency_key) : null,
+        });
+        if (error) return jsonResponse({ error: error.message }, 400, origin);
+        return jsonResponse(data, 200, origin);
+      }
+      case "sched_detect_conflicts": {
+        const startDate = String(payload.start_date ?? "").trim();
+        const endDate = String(payload.end_date ?? "").trim();
+        const empId = payload.employee_id ? String(payload.employee_id).trim() : null;
+        if (!isIsoDate(startDate) || !isIsoDate(endDate) || (empId && !isUuid(empId))) {
+          return jsonResponse({ error: "Invalid date range or employee_id" }, 400, origin);
+        }
+        const { data, error } = await supabase.rpc("rpc_detect_schedule_conflicts_v2", {
+          p_tenant_id: tenantId,
+          p_start_date: startDate,
+          p_end_date: endDate,
+          p_employee_id: empId,
+          p_min_rest_hours: Math.min(Math.max(Number(payload.min_rest_hours ?? 11), 0), 48),
+          p_max_weekly_hours: Math.min(Math.max(Number(payload.max_weekly_hours ?? 40), 1), 84),
+          p_persist: Boolean(payload.persist ?? true),
+        });
+        if (error) return jsonResponse({ error: error.message }, 403, origin);
+        return jsonResponse(data, 200, origin);
+      }
+      case "sched_upsert_rotation_rule": {
+        const ruleId = payload.rule_id ? String(payload.rule_id).trim() : null;
+        if (ruleId && !isUuid(ruleId)) {
+          return jsonResponse({ error: "rule_id must be a valid UUID" }, 400, origin);
+        }
+        const { data, error } = await supabase.rpc("rpc_upsert_shift_rotation_rule_v2", {
+          p_tenant_id: tenantId,
+          p_rule_id: ruleId,
+          p_code: payload.code ?? null,
+          p_name: payload.name ?? null,
+          p_rotation_type: String(payload.rotation_type ?? "WEEKLY"),
+          p_cycle_length_days: Number(payload.cycle_length_days ?? 7),
+          p_pattern_steps: Array.isArray(payload.pattern_steps) ? payload.pattern_steps : [],
+          p_branch_id: payload.branch_id && isUuid(String(payload.branch_id)) ? String(payload.branch_id) : null,
+          p_department_id: payload.department_id && isUuid(String(payload.department_id)) ? String(payload.department_id) : null,
+          p_min_rest_hours: Number(payload.min_rest_hours ?? 11),
+          p_max_weekly_hours: Number(payload.max_weekly_hours ?? 40),
+          p_effective_from: payload.effective_from && isIsoDate(String(payload.effective_from)) ? String(payload.effective_from) : null,
+          p_effective_to: payload.effective_to && isIsoDate(String(payload.effective_to)) ? String(payload.effective_to) : null,
+          p_is_active: Boolean(payload.is_active ?? true),
+        });
+        if (error) return jsonResponse({ error: error.message }, 400, origin);
+        return jsonResponse(data, 200, origin);
+      }
+      case "sched_preview_rotation": {
+        const ruleId = String(payload.rotation_rule_id ?? "").trim();
+        const startDate = String(payload.period_start ?? "").trim();
+        const endDate = String(payload.period_end ?? "").trim();
+        const empIds: string[] = Array.isArray(payload.employee_ids) ? payload.employee_ids.map((v: unknown) => String(v).trim()) : [];
+        if (!isUuid(ruleId) || !isIsoDate(startDate) || !isIsoDate(endDate) || empIds.some((id) => !isUuid(id))) {
+          return jsonResponse({ error: "Invalid rotation preview parameters" }, 400, origin);
+        }
+        const { data, error } = await supabase.rpc("rpc_generate_shift_rotation_preview_v2", {
+          p_tenant_id: tenantId,
+          p_rotation_rule_id: ruleId,
+          p_employee_ids: empIds,
+          p_period_start: startDate,
+          p_period_end: endDate,
+          p_work_schedule_id: payload.work_schedule_id && isUuid(String(payload.work_schedule_id)) ? String(payload.work_schedule_id) : null,
+          p_idempotency_key: payload.idempotency_key ? String(payload.idempotency_key) : null,
+        });
+        if (error) return jsonResponse({ error: error.message }, 400, origin);
+        return jsonResponse(data, 200, origin);
+      }
+      case "sched_decide_rotation": {
+        const runId = String(payload.run_id ?? "").trim();
+        if (!isUuid(runId)) {
+          return jsonResponse({ error: "run_id must be a valid UUID" }, 400, origin);
+        }
+        const { data, error } = await supabase.rpc("rpc_decide_and_apply_shift_rotation_v2", {
+          p_tenant_id: tenantId,
+          p_run_id: runId,
+          p_action: String(payload.rotation_action ?? "SUBMIT"),
+          p_comment: String(payload.comment ?? ""),
+        });
+        if (error) return jsonResponse({ error: error.message }, 400, origin);
+        return jsonResponse(data, 200, origin);
+      }
+      case "sched_submit_exchange": {
+        const targetEmp = String(payload.target_employee_id ?? "").trim();
+        const reqDate = String(payload.requester_date ?? "").trim();
+        const tgtDate = String(payload.target_date ?? "").trim();
+        const reqShift = String(payload.requester_shift_id ?? "").trim();
+        const tgtShift = String(payload.target_shift_id ?? "").trim();
+        if (!isUuid(targetEmp) || !isUuid(reqShift) || !isUuid(tgtShift) || !isIsoDate(reqDate) || !isIsoDate(tgtDate)) {
+          return jsonResponse({ error: "Invalid shift exchange parameters" }, 400, origin);
+        }
+        const { data, error } = await supabase.rpc("rpc_submit_shift_exchange_v2", {
+          p_tenant_id: tenantId,
+          p_target_employee_id: targetEmp,
+          p_requester_date: reqDate,
+          p_target_date: tgtDate,
+          p_requester_shift_id: reqShift,
+          p_target_shift_id: tgtShift,
+          p_reason: String(payload.reason ?? ""),
+          p_idempotency_key: payload.idempotency_key ? String(payload.idempotency_key) : null,
+        });
+        if (error) return jsonResponse({ error: error.message }, 400, origin);
+        return jsonResponse(data, 200, origin);
+      }
+      case "sched_decide_exchange": {
+        const exId = String(payload.exchange_id ?? "").trim();
+        if (!isUuid(exId)) {
+          return jsonResponse({ error: "exchange_id must be a valid UUID" }, 400, origin);
+        }
+        const { data, error } = await supabase.rpc("rpc_decide_shift_exchange_v2", {
+          p_tenant_id: tenantId,
+          p_exchange_id: exId,
+          p_action: String(payload.exchange_action ?? "REJECT"),
+          p_comment: String(payload.comment ?? ""),
+        });
+        if (error) return jsonResponse({ error: error.message }, 400, origin);
+        return jsonResponse(data, 200, origin);
+      }
+      case "sched_resolve_published": {
+        const startDate = String(payload.start_date ?? "").trim();
+        const endDate = String(payload.end_date ?? "").trim();
+        const empId = payload.employee_id ? String(payload.employee_id).trim() : null;
+        if (!isIsoDate(startDate) || !isIsoDate(endDate) || (empId && !isUuid(empId))) {
+          return jsonResponse({ error: "Invalid published schedule query parameters" }, 400, origin);
+        }
+        const { data, error } = await supabase.rpc("rpc_resolve_published_schedule_v2", {
+          p_tenant_id: tenantId,
+          p_start_date: startDate,
+          p_end_date: endDate,
+          p_employee_id: empId,
+        });
+        if (error) return jsonResponse({ error: error.message }, 403, origin);
+        return jsonResponse(data, 200, origin);
+      }
+      case "cal_bootstrap": {
+        const year = Math.min(Math.max(Number(payload.year ?? new Date().getUTCFullYear()), 2000), 2100);
+        const startDate = String(payload.start_date ?? "").trim();
+        const endDate = String(payload.end_date ?? "").trim();
+        if (!isIsoDate(startDate) || !isIsoDate(endDate)) {
+          return jsonResponse({ error: "start_date and end_date must be YYYY-MM-DD" }, 400, origin);
+        }
+        const { data, error } = await supabase.rpc("rpc_get_calendar_availability_bootstrap_v2", {
+          p_tenant_id: tenantId,
+          p_year: year,
+          p_start_date: startDate,
+          p_end_date: endDate,
+        });
+        if (error) return jsonResponse({ error: error.message }, 403, origin);
+        return jsonResponse(data, 200, origin);
+      }
+      case "cal_upsert_holiday": {
+        const holidayId = payload.holiday_id ? String(payload.holiday_id).trim() : null;
+        const branchId = payload.branch_id ? String(payload.branch_id).trim() : null;
+        const deptId = payload.department_id ? String(payload.department_id).trim() : null;
+        const holidayDate = payload.holiday_date ? String(payload.holiday_date).trim() : null;
+        if ((holidayId && !isUuid(holidayId)) || (branchId && !isUuid(branchId)) || (deptId && !isUuid(deptId))) {
+          return jsonResponse({ error: "holiday_id, branch_id, and department_id must be valid UUIDs" }, 400, origin);
+        }
+        if (holidayDate && !isIsoDate(holidayDate)) {
+          return jsonResponse({ error: "holiday_date must be YYYY-MM-DD" }, 400, origin);
+        }
+        const { data, error } = await supabase.rpc("rpc_upsert_holiday_v2", {
+          p_tenant_id: tenantId,
+          p_holiday_id: holidayId,
+          p_holiday_date: holidayDate,
+          p_name: payload.name ?? null,
+          p_description: String(payload.description ?? ""),
+          p_holiday_category: String(payload.holiday_category ?? "COMPANY"),
+          p_scope_type: String(payload.scope_type ?? "COMPANY"),
+          p_branch_id: branchId,
+          p_department_id: deptId,
+          p_employee_group_code: payload.employee_group_code ? String(payload.employee_group_code) : null,
+          p_province_code: payload.province_code ? String(payload.province_code) : null,
+          p_city_name: payload.city_name ? String(payload.city_name) : null,
+          p_partial_start_time: payload.partial_start_time ? String(payload.partial_start_time) : null,
+          p_partial_end_time: payload.partial_end_time ? String(payload.partial_end_time) : null,
+          p_source_reference: String(payload.source_reference ?? ""),
+          p_validation_status: String(payload.validation_status ?? "DRAFT"),
+          p_archive: Boolean(payload.archive ?? false),
+        });
+        if (error) return jsonResponse({ error: error.message }, 400, origin);
+        return jsonResponse(data, 200, origin);
+      }
+      case "cal_import_holidays": {
+        const holidays = Array.isArray(payload.holidays) ? payload.holidays : [];
+        const sourceRef = String(payload.source_reference ?? "").trim();
+        if (!sourceRef || holidays.length === 0 || holidays.length > 100) {
+          return jsonResponse({ error: "source_reference and 1-100 holidays are required" }, 400, origin);
+        }
+        const { data, error } = await supabase.rpc("rpc_import_holidays_batch_v2", {
+          p_tenant_id: tenantId,
+          p_holidays: holidays,
+          p_source_reference: sourceRef,
+        });
+        if (error) return jsonResponse({ error: error.message }, 400, origin);
+        return jsonResponse(data, 200, origin);
+      }
+      case "cal_upsert_workday_policy": {
+        const branchId = payload.branch_id ? String(payload.branch_id).trim() : null;
+        const deptId = payload.department_id ? String(payload.department_id).trim() : null;
+        const effFrom = payload.effective_from ? String(payload.effective_from).trim() : null;
+        const effTo = payload.effective_to ? String(payload.effective_to).trim() : null;
+        if ((branchId && !isUuid(branchId)) || (deptId && !isUuid(deptId))) {
+          return jsonResponse({ error: "branch_id and department_id must be valid UUIDs" }, 400, origin);
+        }
+        if ((effFrom && !isIsoDate(effFrom)) || (effTo && !isIsoDate(effTo))) {
+          return jsonResponse({ error: "effective_from and effective_to must be YYYY-MM-DD" }, 400, origin);
+        }
+        const { data, error } = await supabase.rpc("rpc_upsert_working_day_policy_v2", {
+          p_tenant_id: tenantId,
+          p_code: String(payload.code ?? "").trim(),
+          p_name: String(payload.name ?? "").trim(),
+          p_workweek_type: String(payload.workweek_type ?? "FIVE_DAY"),
+          p_scope_type: String(payload.scope_type ?? "COMPANY"),
+          p_branch_id: branchId,
+          p_department_id: deptId,
+          p_employee_group_code: payload.employee_group_code ? String(payload.employee_group_code) : null,
+          p_working_days: Array.isArray(payload.working_days) ? payload.working_days : [1, 2, 3, 4, 5],
+          p_weekly_rest_days: Array.isArray(payload.weekly_rest_days) ? payload.weekly_rest_days : [6, 7],
+          p_special_operating_dates: Array.isArray(payload.special_operating_dates) ? payload.special_operating_dates : [],
+          p_timezone_id: String(payload.timezone_id ?? "Asia/Jakarta"),
+          p_effective_from: effFrom,
+          p_effective_to: effTo,
+          p_legal_basis: String(payload.legal_basis ?? ""),
+        });
+        if (error) return jsonResponse({ error: error.message }, 400, origin);
+        return jsonResponse(data, 200, origin);
+      }
+      case "cal_upsert_override": {
+        const empId = String(payload.employee_id ?? "").trim();
+        const startDate = String(payload.start_date ?? "").trim();
+        const endDate = String(payload.end_date ?? "").trim();
+        if (!isUuid(empId) || !isIsoDate(startDate) || !isIsoDate(endDate)) {
+          return jsonResponse({ error: "employee_id must be UUID and start_date/end_date must be YYYY-MM-DD" }, 400, origin);
+        }
+        const { data, error } = await supabase.rpc("rpc_upsert_availability_override_v2", {
+          p_tenant_id: tenantId,
+          p_employee_id: empId,
+          p_start_date: startDate,
+          p_end_date: endDate,
+          p_availability_status: String(payload.availability_status ?? "TEMPORARY_UNAVAILABILITY"),
+          p_public_label: String(payload.public_label ?? "Tidak Tersedia Sementara"),
+          p_internal_reason: String(payload.internal_reason ?? ""),
+          p_is_sensitive: Boolean(payload.is_sensitive ?? false),
+        });
+        if (error) return jsonResponse({ error: error.message }, 400, origin);
+        return jsonResponse(data, 200, origin);
+      }
+      case "cal_publish": {
+        const branchId = payload.branch_id ? String(payload.branch_id).trim() : null;
+        const deptId = payload.department_id ? String(payload.department_id).trim() : null;
+        const year = Math.min(Math.max(Number(payload.calendar_year ?? new Date().getUTCFullYear()), 2000), 2100);
+        if ((branchId && !isUuid(branchId)) || (deptId && !isUuid(deptId))) {
+          return jsonResponse({ error: "branch_id and department_id must be valid UUIDs" }, 400, origin);
+        }
+        const { data, error } = await supabase.rpc("rpc_publish_calendar_v2", {
+          p_tenant_id: tenantId,
+          p_calendar_year: year,
+          p_scope_type: String(payload.scope_type ?? "COMPANY"),
+          p_branch_id: branchId,
+          p_department_id: deptId,
+          p_note: String(payload.note ?? ""),
+        });
+        if (error) return jsonResponse({ error: error.message }, 400, origin);
+        return jsonResponse(data, 200, origin);
+      }
+      case "cal_compute_availability": {
+        const empId = payload.employee_id ? String(payload.employee_id).trim() : null;
+        const startDate = String(payload.start_date ?? "").trim();
+        const endDate = String(payload.end_date ?? "").trim();
+        if (!isIsoDate(startDate) || !isIsoDate(endDate) || (empId && !isUuid(empId))) {
+          return jsonResponse({ error: "Invalid employee availability query parameters" }, 400, origin);
+        }
+        const { data, error } = await supabase.rpc("rpc_compute_employee_availability_v2", {
+          p_tenant_id: tenantId,
+          p_start_date: startDate,
+          p_end_date: endDate,
+          p_employee_id: empId,
+        });
+        if (error) return jsonResponse({ error: error.message }, 403, origin);
+        return jsonResponse(data, 200, origin);
+      }
+      case "cal_validate_assignment": {
+        const empId = String(payload.employee_id ?? "").trim();
+        const targetDate = String(payload.target_date ?? "").trim();
+        if (!isUuid(empId) || !isIsoDate(targetDate)) {
+          return jsonResponse({ error: "employee_id must be UUID and target_date must be YYYY-MM-DD" }, 400, origin);
+        }
+        const { data, error } = await supabase.rpc("rpc_validate_availability_assignment_v2", {
+          p_tenant_id: tenantId,
+          p_employee_id: empId,
+          p_target_date: targetDate,
+        });
+        if (error) return jsonResponse({ error: error.message }, 403, origin);
+        return jsonResponse(data, 200, origin);
+      }
+      case "wfp_bootstrap": {
+        const { data, error } = await supabase.rpc("rpc_get_workforce_planning_bootstrap_v1", {
+          p_tenant_id: tenantId,
+        });
+        if (error) return jsonResponse({ error: error.message }, 403, origin);
+        return jsonResponse(data, 200, origin);
+      }
+      case "wfp_upsert_policy": {
+        const { data, error } = await supabase.rpc("rpc_upsert_workforce_planning_policy_v1", {
+          p_tenant_id: tenantId,
+          p_critical_shortage_pct: Number(payload.critical_shortage_pct ?? -20),
+          p_shortage_pct: Number(payload.shortage_pct ?? -5),
+          p_surplus_pct: Number(payload.surplus_pct ?? 10),
+          p_critical_surplus_pct: Number(payload.critical_surplus_pct ?? 25),
+          p_default_hours_per_fte: Number(payload.default_hours_per_fte ?? 160),
+          p_max_weekly_hours: Number(payload.max_weekly_hours ?? 40),
+          p_min_rest_hours: Number(payload.min_rest_hours ?? 11),
+          p_min_forecast_history_months: Number(payload.min_forecast_history_months ?? 6),
+        });
+        if (error) return jsonResponse({ error: error.message }, 400, origin);
+        return jsonResponse(data, 200, origin);
+      }
+      case "wfp_upsert_demand_plan": {
+        const planId = payload.plan_id ? String(payload.plan_id).trim() : null;
+        const branchId = payload.branch_id ? String(payload.branch_id).trim() : null;
+        const deptId = payload.department_id ? String(payload.department_id).trim() : null;
+        const divId = payload.division_id ? String(payload.division_id).trim() : null;
+        const pStart = payload.period_start ? String(payload.period_start).trim() : null;
+        const pEnd = payload.period_end ? String(payload.period_end).trim() : null;
+        if ((planId && !isUuid(planId)) || (branchId && !isUuid(branchId)) ||
+            (deptId && !isUuid(deptId)) || (divId && !isUuid(divId))) {
+          return jsonResponse({ error: "Invalid UUID field in demand plan request" }, 400, origin);
+        }
+        if ((pStart && !isIsoDate(pStart)) || (pEnd && !isIsoDate(pEnd))) {
+          return jsonResponse({ error: "period_start and period_end must be YYYY-MM-DD" }, 400, origin);
+        }
+        const { data, error } = await supabase.rpc("rpc_upsert_workforce_demand_plan_v1", {
+          p_tenant_id: tenantId,
+          p_plan_id: planId,
+          p_plan_code: payload.plan_code ?? null,
+          p_title: payload.title ?? null,
+          p_description: String(payload.description ?? ""),
+          p_source_basis: String(payload.source_basis ?? "Operasional Tenant"),
+          p_branch_id: branchId,
+          p_department_id: deptId,
+          p_division_id: divId,
+          p_period_start: pStart,
+          p_period_end: pEnd,
+          p_requirements: Array.isArray(payload.requirements) ? payload.requirements : [],
+          p_idempotency_key: payload.idempotency_key ? String(payload.idempotency_key) : null,
+        });
+        if (error) return jsonResponse({ error: error.message }, 400, origin);
+        return jsonResponse(data, 200, origin);
+      }
+      case "wfp_transition_plan_status": {
+        const planId = String(payload.plan_id ?? "").trim();
+        if (!isUuid(planId)) {
+          return jsonResponse({ error: "plan_id must be a valid UUID" }, 400, origin);
+        }
+        const { data, error } = await supabase.rpc("rpc_transition_workforce_plan_status_v1", {
+          p_tenant_id: tenantId,
+          p_plan_id: planId,
+          p_target_status: String(payload.target_status ?? "").trim().toUpperCase(),
+          p_reason: String(payload.reason ?? ""),
+        });
+        if (error) return jsonResponse({ error: error.message }, 400, origin);
+        return jsonResponse(data, 200, origin);
+      }
+      case "wfp_compute_capacity_gap": {
+        const pStart = String(payload.period_start ?? "").trim();
+        const pEnd = String(payload.period_end ?? "").trim();
+        const planId = payload.plan_id ? String(payload.plan_id).trim() : null;
+        const branchId = payload.branch_id ? String(payload.branch_id).trim() : null;
+        const deptId = payload.department_id ? String(payload.department_id).trim() : null;
+        if (!isIsoDate(pStart) || !isIsoDate(pEnd) ||
+            (planId && !isUuid(planId)) || (branchId && !isUuid(branchId)) || (deptId && !isUuid(deptId))) {
+          return jsonResponse({ error: "Invalid capacity/gap parameters" }, 400, origin);
+        }
+        const { data, error } = await supabase.rpc("rpc_compute_workforce_capacity_and_gap_v1", {
+          p_tenant_id: tenantId,
+          p_period_start: pStart,
+          p_period_end: pEnd,
+          p_plan_id: planId,
+          p_branch_id: branchId,
+          p_department_id: deptId,
+        });
+        if (error) return jsonResponse({ error: error.message }, 400, origin);
+        return jsonResponse(data, 200, origin);
+      }
+      case "wfp_run_optimization": {
+        const gapId = String(payload.gap_analysis_id ?? "").trim();
+        if (!isUuid(gapId)) {
+          return jsonResponse({ error: "gap_analysis_id must be a valid UUID" }, 400, origin);
+        }
+        const { data, error } = await supabase.rpc("rpc_run_workforce_optimization_v1", {
+          p_tenant_id: tenantId,
+          p_gap_analysis_id: gapId,
+        });
+        if (error) return jsonResponse({ error: error.message }, 400, origin);
+        return jsonResponse(data, 200, origin);
+      }
+      case "wfp_upsert_scenario": {
+        const pStart = String(payload.period_start ?? "").trim();
+        const pEnd = String(payload.period_end ?? "").trim();
+        const basePlanId = payload.base_plan_id ? String(payload.base_plan_id).trim() : null;
+        if (!isIsoDate(pStart) || !isIsoDate(pEnd) || (basePlanId && !isUuid(basePlanId))) {
+          return jsonResponse({ error: "Invalid scenario parameters" }, 400, origin);
+        }
+        const { data, error } = await supabase.rpc("rpc_upsert_workforce_scenario_v1", {
+          p_tenant_id: tenantId,
+          p_scenario_code: String(payload.scenario_code ?? "").trim(),
+          p_name: String(payload.name ?? "").trim(),
+          p_scenario_type: String(payload.scenario_type ?? "EXISTING").trim().toUpperCase(),
+          p_period_start: pStart,
+          p_period_end: pEnd,
+          p_base_plan_id: basePlanId,
+          p_headcount_delta: Number(payload.headcount_delta ?? 0),
+          p_workload_multiplier: Number(payload.workload_multiplier ?? 1.0),
+          p_notes: String(payload.notes ?? ""),
+        });
+        if (error) return jsonResponse({ error: error.message }, 400, origin);
+        return jsonResponse(data, 200, origin);
+      }
+      case "wfp_compute_forecast": {
+        const deptId = payload.department_id ? String(payload.department_id).trim() : null;
+        const horizon = Number(payload.horizon_months ?? 3);
+        if ((deptId && !isUuid(deptId)) || ![3, 6, 12].includes(horizon)) {
+          return jsonResponse({ error: "horizon_months must be 3, 6, or 12 and department_id must be UUID" }, 400, origin);
+        }
+        const { data, error } = await supabase.rpc("rpc_compute_workforce_forecast_v1", {
+          p_tenant_id: tenantId,
+          p_horizon_months: horizon,
+          p_department_id: deptId,
+        });
+        if (error) return jsonResponse({ error: error.message }, 400, origin);
+        return jsonResponse(data, 200, origin);
+      }
+      // ── Phase 03F: Workforce Analytics & Reporting Engine ───────────────────
+      case "wfa_dashboard": {
+        const pStart = payload.start_date ? String(payload.start_date).trim() : null;
+        const pEnd = payload.end_date ? String(payload.end_date).trim() : null;
+        const branchId = payload.branch_id ? String(payload.branch_id).trim() : null;
+        const deptId = payload.department_id ? String(payload.department_id).trim() : null;
+        const divId = payload.division_id ? String(payload.division_id).trim() : null;
+        const posId = payload.position_id ? String(payload.position_id).trim() : null;
+        const lvlId = payload.job_level_id ? String(payload.job_level_id).trim() : null;
+        if ((pStart && !isIsoDate(pStart)) || (pEnd && !isIsoDate(pEnd))) {
+          return jsonResponse({ error: "start_date and end_date must be YYYY-MM-DD" }, 400, origin);
+        }
+        if ([branchId, deptId, divId, posId, lvlId].some((id) => id && !isUuid(id))) {
+          return jsonResponse({ error: "Filter IDs must be valid UUIDs" }, 400, origin);
+        }
+        const { data, error } = await supabase.rpc("rpc_get_workforce_analytics_dashboard_v1", {
+          p_tenant_id: tenantId,
+          p_start_date: pStart,
+          p_end_date: pEnd,
+          p_timezone_id: String(payload.timezone_id ?? "Asia/Jakarta"),
+          p_branch_id: branchId,
+          p_department_id: deptId,
+          p_division_id: divId,
+          p_position_id: posId,
+          p_job_level_id: lvlId,
+          p_employment_status: payload.employment_status ? String(payload.employment_status).trim() : null,
+          p_employment_type: payload.employment_type ? String(payload.employment_type).trim() : null,
+        });
+        if (error) return jsonResponse({ error: error.message }, 403, origin);
+        return jsonResponse(data, 200, origin);
+      }
+      case "wfa_bootstrap": {
+        const { data, error } = await supabase.rpc("rpc_get_analytics_bootstrap_v1", {
+          p_tenant_id: tenantId,
+        });
+        if (error) return jsonResponse({ error: error.message }, 403, origin);
+        return jsonResponse(data, 200, origin);
+      }
+      case "wfa_upsert_preferences": {
+        const { data, error } = await supabase.rpc("rpc_upsert_analytics_preferences_v1", {
+          p_tenant_id: tenantId,
+          p_default_timezone_id: String(payload.default_timezone_id ?? "Asia/Jakarta"),
+          p_min_attendance_rate_pct: Number(payload.min_attendance_rate_pct ?? 90),
+          p_max_late_rate_pct: Number(payload.max_late_rate_pct ?? 10),
+          p_max_overtime_hours_per_employee: Number(payload.max_overtime_hours_per_employee ?? 40),
+          p_max_leave_utilization_pct: Number(payload.max_leave_utilization_pct ?? 80),
+          p_max_monthly_turnover_pct: Number(payload.max_monthly_turnover_pct ?? 5),
+          p_shortage_alert_gap_pct: Number(payload.shortage_alert_gap_pct ?? -5),
+          p_min_shift_coverage_pct: Number(payload.min_shift_coverage_pct ?? 90),
+          p_small_group_min_size: Number(payload.small_group_min_size ?? 5),
+          p_new_hire_retention_days: Number(payload.new_hire_retention_days ?? 90),
+        });
+        if (error) return jsonResponse({ error: error.message }, 400, origin);
+        return jsonResponse(data, 200, origin);
+      }
+      case "wfa_evaluate_insights": {
+        const pStart = payload.start_date ? String(payload.start_date).trim() : null;
+        const pEnd = payload.end_date ? String(payload.end_date).trim() : null;
+        if ((pStart && !isIsoDate(pStart)) || (pEnd && !isIsoDate(pEnd))) {
+          return jsonResponse({ error: "start_date and end_date must be YYYY-MM-DD" }, 400, origin);
+        }
+        const { data, error } = await supabase.rpc("rpc_evaluate_workforce_insights_v1", {
+          p_tenant_id: tenantId,
+          p_start_date: pStart,
+          p_end_date: pEnd,
+        });
+        if (error) return jsonResponse({ error: error.message }, 403, origin);
+        return jsonResponse(data, 200, origin);
+      }
+      case "wfa_upsert_report_def": {
+        const pStart = payload.date_range_start ? String(payload.date_range_start).trim() : null;
+        const pEnd = payload.date_range_end ? String(payload.date_range_end).trim() : null;
+        if ((pStart && !isIsoDate(pStart)) || (pEnd && !isIsoDate(pEnd))) {
+          return jsonResponse({ error: "date_range_start and date_range_end must be YYYY-MM-DD" }, 400, origin);
+        }
+        const { data, error } = await supabase.rpc("rpc_upsert_report_definition_v1", {
+          p_tenant_id: tenantId,
+          p_report_code: String(payload.report_code ?? "").trim(),
+          p_title: String(payload.title ?? "").trim(),
+          p_category: String(payload.category ?? "WORKFORCE").trim().toUpperCase(),
+          p_selected_fields: Array.isArray(payload.selected_fields) ? payload.selected_fields.map(String) : [],
+          p_filters: typeof payload.filters === "object" && payload.filters !== null ? payload.filters : {},
+          p_date_range_start: pStart,
+          p_date_range_end: pEnd,
+          p_group_by: payload.group_by ? String(payload.group_by) : null,
+          p_sort_by: payload.sort_by ? String(payload.sort_by) : null,
+          p_sort_direction: String(payload.sort_direction ?? "DESC").toUpperCase(),
+          p_description: String(payload.description ?? ""),
+          p_is_shared: Boolean(payload.is_shared ?? false),
+        });
+        if (error) return jsonResponse({ error: error.message }, 400, origin);
+        return jsonResponse(data, 200, origin);
+      }
+      case "wfa_run_report": {
+        const pStart = payload.start_date ? String(payload.start_date).trim() : null;
+        const pEnd = payload.end_date ? String(payload.end_date).trim() : null;
+        const branchId = payload.branch_id ? String(payload.branch_id).trim() : null;
+        const deptId = payload.department_id ? String(payload.department_id).trim() : null;
+        const defId = payload.report_definition_id ? String(payload.report_definition_id).trim() : null;
+        if ((pStart && !isIsoDate(pStart)) || (pEnd && !isIsoDate(pEnd)) ||
+            [branchId, deptId, defId].some((id) => id && !isUuid(id))) {
+          return jsonResponse({ error: "Invalid report parameters" }, 400, origin);
+        }
+        const { data, error } = await supabase.rpc("rpc_run_custom_report_v1", {
+          p_tenant_id: tenantId,
+          p_category: String(payload.category ?? "WORKFORCE").trim().toUpperCase(),
+          p_selected_fields: Array.isArray(payload.selected_fields) ? payload.selected_fields.map(String) : null,
+          p_start_date: pStart,
+          p_end_date: pEnd,
+          p_branch_id: branchId,
+          p_department_id: deptId,
+          p_report_definition_id: defId,
+          p_limit: Math.min(Math.max(Number(payload.limit ?? 200), 1), 500),
+          p_offset: Math.max(Number(payload.offset ?? 0), 0),
+        });
+        if (error) return jsonResponse({ error: error.message }, 403, origin);
+        return jsonResponse(data, 200, origin);
+      }
+      case "wfa_record_export": {
+        const fmt = String(payload.export_format ?? "").trim().toUpperCase();
+        if (!["CSV", "XLSX", "PDF"].includes(fmt)) {
+          return jsonResponse({ error: "export_format must be CSV, XLSX, or PDF" }, 400, origin);
+        }
+        const runId = payload.report_run_id ? String(payload.report_run_id).trim() : null;
+        const defId = payload.report_definition_id ? String(payload.report_definition_id).trim() : null;
+        if ((runId && !isUuid(runId)) || (defId && !isUuid(defId))) {
+          return jsonResponse({ error: "Invalid UUID in export audit payload" }, 400, origin);
+        }
+        const { data, error } = await supabase.rpc("rpc_record_report_export_v1", {
+          p_tenant_id: tenantId,
+          p_category: String(payload.category ?? "WORKFORCE").trim().toUpperCase(),
+          p_export_format: fmt,
+          p_file_name: String(payload.file_name ?? "").trim(),
+          p_exported_fields: Array.isArray(payload.exported_fields) ? payload.exported_fields.map(String) : [],
+          p_row_count: Math.max(0, Number(payload.row_count ?? 0)),
+          p_file_size_bytes: Math.max(0, Number(payload.file_size_bytes ?? 0)),
+          p_sha256_checksum: payload.sha256_checksum ? String(payload.sha256_checksum) : null,
+          p_report_run_id: runId,
+          p_report_definition_id: defId,
         });
         if (error) return jsonResponse({ error: error.message }, 403, origin);
         return jsonResponse(data, 200, origin);

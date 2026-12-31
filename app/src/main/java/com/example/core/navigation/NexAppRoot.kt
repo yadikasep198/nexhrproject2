@@ -27,14 +27,18 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.example.core.auth.AuthErrorCategory
+import kotlinx.coroutines.launch
 import com.example.core.realtime.SupabaseRealtimeClient
 import com.example.core.auth.AuthenticationState
 import com.example.core.auth.NexAuthRouteGuard
@@ -541,14 +545,159 @@ private fun NexAuthorizedDashboardShell(
   LaunchedEffect(liveRealtimeClient, isLiveSupabase, authorizedSession.activeTenantId) {
     val tenantId = authorizedSession.activeTenantId ?: return@LaunchedEffect
     if (!isLiveSupabase) return@LaunchedEffect
+    val balanceRepo = com.example.feature.leave.engine.NexSharedLeaveBalanceRepositoryRegistry.forTenant(
+      tenantId = tenantId,
+      suspendAccessTokenProvider = { authViewModel.currentAccessToken() },
+    )
+    val schedulingRepo = com.example.feature.scheduling.NexSharedSchedulingRepositoryRegistry.forTenant(
+      tenantId = tenantId,
+      suspendAccessTokenProvider = { authViewModel.currentAccessToken() },
+    )
+    val calendarRepo = com.example.feature.calendar.NexSharedCalendarRepositoryRegistry.forTenant(
+      tenantId = tenantId,
+      suspendAccessTokenProvider = { authViewModel.currentAccessToken() },
+    )
+    val planningRepo = com.example.feature.planning.NexSharedWorkforcePlanningRepositoryRegistry.forTenant(
+      tenantId = tenantId,
+      suspendAccessTokenProvider = { authViewModel.currentAccessToken() },
+    )
+    val analyticsRepo = com.example.feature.analytics.NexSharedAnalyticsRepositoryRegistry.forTenant(
+      tenantId = tenantId,
+      suspendAccessTokenProvider = { authViewModel.currentAccessToken() },
+    )
+    launch {
+      liveRealtimeClient.connectionState.collect { rtState ->
+        balanceRepo.updateRealtimeState(rtState)
+        schedulingRepo.updateRealtimeState(rtState)
+        calendarRepo.updateRealtimeState(rtState)
+        planningRepo.updateRealtimeState(rtState)
+        analyticsRepo.updateRealtimeState(rtState)
+      }
+    }
     liveRealtimeClient.observeTenantChanges(tenantId) { authViewModel.currentAccessToken() }.collect { change ->
-      when (change.table) {
-        "attendance_records", "attendance_events", "attendance_daily_summaries",
-        "attendance_corrections", "attendance_exception_records",
-        "attendance_clarification_requests" -> attendanceViewModel.refresh()
-        "shifts", "shift_assignments", "schedule_assignments",
-        "schedule_assignment_history", "schedule_exceptions", "work_schedules",
-        "holiday_calendars" -> calendarViewModel.refresh()
+      val actorForSync = com.example.feature.attendance.core.AttendanceActorContext(
+        authUserId = authorizedSession.authUserId.ifBlank { uiState.employee.id },
+        tenantId = tenantId,
+        companyName = uiState.tenant.companyName,
+        role = authorizedRole,
+        fullName = uiState.employee.fullName,
+        employeeId = uiState.employee.id,
+        employeeNumber = uiState.employee.nip,
+        departmentId = uiState.employee.department,
+        branchId = uiState.tenant.branchName,
+      )
+      when {
+        change.table == SupabaseRealtimeClient.RECONNECT_RESYNC_TABLE -> {
+          val tsKey = "RESYNC-${System.currentTimeMillis() / 1000L}"
+          attendanceViewModel.refresh()
+          calendarViewModel.refresh()
+          val leaveRepo = com.example.feature.leave.engine.NexSharedLeaveRepositoryRegistry.forTenant(
+            tenantId = tenantId,
+            suspendAccessTokenProvider = { authViewModel.currentAccessToken() },
+          )
+          leaveRepo.refreshFromServer(actorForSync)
+          balanceRepo.onRealtimeEvent(
+            table = change.table,
+            eventKey = tsKey,
+            actor = actorForSync,
+          )
+          schedulingRepo.onRealtimeEvent(
+            table = change.table,
+            eventKey = tsKey,
+            actor = actorForSync,
+          )
+          calendarRepo.onRealtimeEvent(
+            table = change.table,
+            eventKey = tsKey,
+            actor = actorForSync,
+          )
+          planningRepo.onRealtimeEvent(
+            table = change.table,
+            eventKey = tsKey,
+            actor = actorForSync,
+          )
+          analyticsRepo.onRealtimeEvent(
+            table = change.table,
+            eventKey = tsKey,
+            actor = actorForSync,
+          )
+        }
+        change.table in setOf(
+          "attendance_records", "attendance_events", "attendance_daily_summaries",
+          "attendance_corrections", "attendance_exception_records",
+          "attendance_clarification_requests",
+        ) -> attendanceViewModel.refresh()
+        change.table in setOf(
+          "shifts", "shift_assignments", "schedule_assignments",
+          "schedule_assignment_history", "schedule_exceptions", "work_schedules",
+          "holiday_calendars",
+        ) -> {
+          val evtKey = "${change.table}|${change.event}|${change.commitTimestamp.orEmpty()}"
+          calendarViewModel.refresh()
+          schedulingRepo.onRealtimeEvent(
+            table = change.table,
+            eventKey = evtKey,
+            actor = actorForSync,
+          )
+          if (change.table in SupabaseRealtimeClient.CALENDAR_TABLES) {
+            calendarRepo.onRealtimeEvent(
+              table = change.table,
+              eventKey = evtKey,
+              actor = actorForSync,
+            )
+          }
+        }
+        change.table in SupabaseRealtimeClient.SCHEDULING_TABLES -> {
+          schedulingRepo.onRealtimeEvent(
+            table = change.table,
+            eventKey = "${change.table}|${change.event}|${change.commitTimestamp.orEmpty()}",
+            actor = actorForSync,
+          )
+        }
+        change.table in SupabaseRealtimeClient.CALENDAR_TABLES -> {
+          calendarRepo.onRealtimeEvent(
+            table = change.table,
+            eventKey = "${change.table}|${change.event}|${change.commitTimestamp.orEmpty()}",
+            actor = actorForSync,
+          )
+        }
+        change.table in SupabaseRealtimeClient.PLANNING_TABLES -> {
+          planningRepo.onRealtimeEvent(
+            table = change.table,
+            eventKey = "${change.table}|${change.event}|${change.commitTimestamp.orEmpty()}",
+            actor = actorForSync,
+          )
+        }
+        change.table in setOf(
+          "leave_requests", "leave_approval_steps", "leave_status_history",
+          "leave_transactions", "leave_calendar_entries", "leave_types",
+          "leave_policies", "leave_request_attachments",
+          "leave_request_balance_references", "leave_accrual_rules",
+          "leave_accrual_runs", "leave_policy_activation_history",
+        ) -> {
+          val leaveRepo = com.example.feature.leave.engine.NexSharedLeaveRepositoryRegistry.forTenant(
+            tenantId = tenantId,
+            suspendAccessTokenProvider = { authViewModel.currentAccessToken() },
+          )
+          leaveRepo.refreshFromServer(actorForSync)
+          if (change.table in SupabaseRealtimeClient.LEAVE_BALANCE_TABLES) {
+            balanceRepo.onRealtimeEvent(
+              table = change.table,
+              eventKey = "${change.table}|${change.event}|${change.commitTimestamp.orEmpty()}",
+              actor = actorForSync,
+            )
+          }
+        }
+      }
+      if (change.table != SupabaseRealtimeClient.RECONNECT_RESYNC_TABLE &&
+        (change.table in SupabaseRealtimeClient.ANALYTICS_TABLES ||
+          change.table in SupabaseRealtimeClient.ANALYTICS_SOURCE_TABLES)
+      ) {
+        analyticsRepo.onRealtimeEvent(
+          table = change.table,
+          eventKey = "${change.table}|${change.event}|${change.commitTimestamp.orEmpty()}",
+          actor = actorForSync,
+        )
       }
     }
   }
@@ -601,6 +750,8 @@ private fun NexAuthorizedDashboardShell(
   var showEmployeeWorkflowHub by remember { mutableStateOf(false) }
   var showEmployeeExceptionHub by remember { mutableStateOf(false) }
   var showEmployeeLeaveHub by remember { mutableStateOf(false) }
+  var showEmployeeSchedulingHub by remember { mutableStateOf(false) }
+  var showEmployeeCalendarHub by remember { mutableStateOf(false) }
   var showGeofenceVerificationScreen by remember { mutableStateOf(false) }
 
   LaunchedEffect(authorizedSession.sessionId, authorizedSession.activeTenantId, authorizedRole) {
@@ -983,21 +1134,50 @@ private fun NexAuthorizedDashboardShell(
             )
 
           NexBottomNavTab.PROFIL ->
-            EmployeeProfileScreen(
-              nexUiState = uiState,
-              profileViewModel = profileViewModel,
-              onSelectTab = viewModel::setProfileTab,
-              onOpenSub = viewModel::openProfileSub,
-              onCloseSub = viewModel::closeProfileSub,
-              onSelectRole = guardedSelectRole,
-              onOpenUiStatePicker = { viewModel.openHomeModal(HomeModalDestination.UI_STATE_PICKER) },
-              onRefresh = viewModel::refreshData,
-              onOpenServices = viewModel::openHomeModal,
-              onShowMessage = viewModel::showMessage,
-              onApplyAuthorizedContext = guardedApplyAuthorizedContext,
-              onLogout = onLogout,
-              authViewModel = authViewModel,
-            )
+            androidx.compose.foundation.layout.Column(modifier = Modifier.fillMaxSize()) {
+              androidx.compose.material3.Surface(
+                color = NexColors.Surface,
+                tonalElevation = 0.dp,
+              ) {
+                androidx.compose.foundation.layout.Row(
+                  modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
+                ) {
+                  androidx.compose.material3.TextButton(
+                    onClick = { showEmployeeSchedulingHub = true },
+                    modifier = Modifier.heightIn(min = 48.dp).testTag("emp_open_scheduling_hub_btn"),
+                  ) {
+                    androidx.compose.material3.Text(
+                      "Penjadwalan & Tukar Shift",
+                      color = NexColors.PrimaryDark,
+                    )
+                  }
+                  androidx.compose.material3.TextButton(
+                    onClick = { showEmployeeCalendarHub = true },
+                    modifier = Modifier.heightIn(min = 48.dp).testTag("emp_open_calendar_hub_btn"),
+                  ) {
+                    androidx.compose.material3.Text(
+                      "Kalender & Libur",
+                      color = NexColors.PrimaryDark,
+                    )
+                  }
+                }
+              }
+              EmployeeProfileScreen(
+                nexUiState = uiState,
+                profileViewModel = profileViewModel,
+                onSelectTab = viewModel::setProfileTab,
+                onOpenSub = viewModel::openProfileSub,
+                onCloseSub = viewModel::closeProfileSub,
+                onSelectRole = guardedSelectRole,
+                onOpenUiStatePicker = { viewModel.openHomeModal(HomeModalDestination.UI_STATE_PICKER) },
+                onRefresh = viewModel::refreshData,
+                onOpenServices = viewModel::openHomeModal,
+                onShowMessage = viewModel::showMessage,
+                onApplyAuthorizedContext = guardedApplyAuthorizedContext,
+                onLogout = onLogout,
+                authViewModel = authViewModel,
+              )
+            }
         }
       }
     }
@@ -1110,7 +1290,46 @@ private fun NexAuthorizedDashboardShell(
           departmentId = uiState.employee.department,
           branchId = uiState.tenant.branchName,
         ),
+      accessTokenProvider = { authViewModel.currentAccessToken() },
       onBack = { showEmployeeLeaveHub = false },
+    )
+  }
+
+  if (showEmployeeSchedulingHub) {
+    com.example.feature.scheduling.ui.WorkforceSchedulingHubHost(
+      actor =
+        AttendanceActorContext(
+          authUserId = authorizedSession.authUserId.ifBlank { uiState.employee.id },
+          tenantId = uiState.tenant.id,
+          companyName = uiState.tenant.companyName,
+          role = NexRole.EMPLOYEE,
+          fullName = uiState.employee.fullName,
+          employeeId = uiState.employee.id,
+          employeeNumber = uiState.employee.nip,
+          departmentId = uiState.employee.department,
+          branchId = uiState.tenant.branchName,
+        ),
+      accessTokenProvider = { authViewModel.currentAccessToken() },
+      onBack = { showEmployeeSchedulingHub = false },
+    )
+  }
+
+  if (showEmployeeCalendarHub) {
+    com.example.feature.calendar.ui.HolidayAvailabilityHubHost(
+      actor =
+        AttendanceActorContext(
+          authUserId = authorizedSession.authUserId.ifBlank { uiState.employee.id },
+          tenantId = uiState.tenant.id,
+          companyName = uiState.tenant.companyName,
+          role = NexRole.EMPLOYEE,
+          fullName = uiState.employee.fullName,
+          employeeId = uiState.employee.id,
+          employeeNumber = uiState.employee.nip,
+          departmentId = uiState.employee.department,
+          branchId = uiState.tenant.branchName,
+        ),
+      accessTokenProvider = { authViewModel.currentAccessToken() },
+      onBack = { showEmployeeCalendarHub = false },
     )
   }
 

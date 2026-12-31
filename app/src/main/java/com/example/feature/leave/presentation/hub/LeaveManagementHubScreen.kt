@@ -27,6 +27,7 @@ import androidx.compose.material.icons.outlined.EventBusy
 import androidx.compose.material.icons.outlined.Lock
 import androidx.compose.material.icons.outlined.WarningAmber
 import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -34,6 +35,7 @@ import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Scaffold
@@ -79,8 +81,11 @@ import com.example.feature.leave.engine.LeaveLifecycleStatus
 import com.example.feature.leave.engine.LeaveManagedRequest
 import com.example.feature.leave.engine.LeavePhase03AEngine
 import com.example.feature.leave.engine.LeavePolicyFoundation
+import com.example.feature.leave.engine.LeaveSyncState
 import com.example.feature.leave.engine.LeaveTypeConfig
 import com.example.feature.leave.engine.NexLeavePhase03ARepository
+import com.example.feature.leave.engine.NexLeavePhase03BRepository
+import com.example.feature.leave.engine.NexSharedLeaveBalanceRepositoryRegistry
 import com.example.feature.leave.engine.NexSharedLeaveRepositoryRegistry
 import java.util.UUID
 import kotlinx.coroutines.launch
@@ -124,6 +129,9 @@ fun LeaveManagementHubScreen(
   onDeactivateDocument: (requestId: String, documentId: String, onResult: (Result<Unit>) -> Unit) -> Unit = { _, _, onResult ->
     onResult(Result.success(Unit))
   },
+  syncState: LeaveSyncState = LeaveSyncState.Idle,
+  onRefresh: (() -> Unit)? = null,
+  balancePolicyTabContent: (@Composable () -> Unit)? = null,
 ) {
   BackHandler(onBack = onBack)
   var selectedTab by remember { mutableIntStateOf(0) }
@@ -157,6 +165,13 @@ fun LeaveManagementHubScreen(
             Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = "Kembali", tint = NexColors.TextPrimary)
           }
         },
+        actions = {
+          if (onRefresh != null) {
+            IconButton(onClick = onRefresh, modifier = Modifier.testTag("leave_hub_refresh_btn")) {
+              Icon(Icons.Rounded.Refresh, contentDescription = "Muat Ulang Data Cuti", tint = NexColors.TextPrimary)
+            }
+          }
+        },
         colors = TopAppBarDefaults.topAppBarColors(containerColor = NexColors.Surface),
       )
     },
@@ -178,7 +193,7 @@ fun LeaveManagementHubScreen(
     },
   ) { innerPadding ->
     Column(modifier = Modifier.fillMaxSize().padding(innerPadding)) {
-      val tabs = listOf("Ringkasan", "Pengajuan (${visibleRequests.size})", "Kalender", "Jenis & Kebijakan", "Audit")
+      val tabs = listOf("Ringkasan", "Pengajuan (${visibleRequests.size})", "Kalender", "Jenis & Kebijakan", "Audit", "Saldo & Akrual")
       Row(
         modifier = Modifier
           .fillMaxWidth()
@@ -194,6 +209,36 @@ fun LeaveManagementHubScreen(
             label = { Text(label, style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold)) },
             modifier = Modifier.heightIn(min = 48.dp).testTag("leave_hub_tab_$idx"),
           )
+        }
+      }
+
+      if (syncState is LeaveSyncState.Loading) {
+        LinearProgressIndicator(
+          modifier = Modifier.fillMaxWidth().testTag("leave_hub_loading_bar"),
+          color = NexColors.Primary,
+        )
+      }
+      if (syncState is LeaveSyncState.Error) {
+        Surface(
+          modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = NexSpacing.ScreenPadding, vertical = 6.dp)
+            .testTag("leave_hub_sync_error_banner"),
+          shape = RoundedCornerShape(10.dp),
+          color = NexColors.ErrorContainer,
+        ) {
+          Row(
+            modifier = Modifier.padding(10.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+          ) {
+            Text(syncState.message, style = MaterialTheme.typography.bodySmall, color = NexColors.Error, modifier = Modifier.weight(1f))
+            if (onRefresh != null) {
+              TextButton(onClick = onRefresh, modifier = Modifier.heightIn(min = 48.dp).testTag("leave_hub_retry_btn")) {
+                Text("Coba Lagi")
+              }
+            }
+          }
         }
       }
 
@@ -262,7 +307,14 @@ fun LeaveManagementHubScreen(
             },
             onAddPolicyVersion = { policyTypeTarget = it },
           )
-          else -> AuditTab(state.auditLogs.filter { it.tenantId == actor.tenantId }, state.balanceRefs.values.filter { it.tenantId == actor.tenantId }.size)
+          4 -> AuditTab(state.auditLogs.filter { it.tenantId == actor.tenantId }, state.balanceRefs.values.filter { it.tenantId == actor.tenantId }.size)
+          else -> {
+            if (balancePolicyTabContent != null) {
+              balancePolicyTabContent()
+            } else {
+              AuditTab(state.auditLogs.filter { it.tenantId == actor.tenantId }, state.balanceRefs.values.filter { it.tenantId == actor.tenantId }.size)
+            }
+          }
         }
       }
     }
@@ -306,7 +358,7 @@ fun LeaveManagementHubScreen(
     val req = state.requests.firstOrNull { it.id == id && it.tenantId == actor.tenantId }
     if (req != null) {
       val isOwner = req.employeeId == actor.employeeId || req.createdByUserId == actor.authUserId
-      val canDeactivate = (isOwner && req.status in setOf(LeaveLifecycleStatus.DRAFT, LeaveLifecycleStatus.NEEDS_REVISION, LeaveLifecycleStatus.PENDING_APPROVAL)) || canManageTypes
+      val canDeactivate = (isOwner && req.status in setOf(LeaveLifecycleStatus.DRAFT, LeaveLifecycleStatus.AWAITING_DOCUMENT, LeaveLifecycleStatus.NEEDS_REVISION, LeaveLifecycleStatus.PENDING_APPROVAL)) || canManageTypes
       LeaveRequestDetailSheet(
         request = req,
         balanceRef = state.balanceRefs[req.id],
@@ -523,7 +575,7 @@ private fun RequestsTab(
                 style = when (req.status) {
                   LeaveLifecycleStatus.APPROVED -> NexBadgeStyle.Success
                   LeaveLifecycleStatus.REJECTED, LeaveLifecycleStatus.CANCELLED, LeaveLifecycleStatus.WITHDRAWN -> NexBadgeStyle.Error
-                  LeaveLifecycleStatus.PENDING_APPROVAL, LeaveLifecycleStatus.CANCEL_REQUESTED, LeaveLifecycleStatus.NEEDS_REVISION -> NexBadgeStyle.Warning
+                  LeaveLifecycleStatus.PENDING_APPROVAL, LeaveLifecycleStatus.AWAITING_DOCUMENT, LeaveLifecycleStatus.CANCEL_REQUESTED, LeaveLifecycleStatus.NEEDS_REVISION -> NexBadgeStyle.Warning
                   else -> NexBadgeStyle.Info
                 },
               )
@@ -558,13 +610,19 @@ private fun RequestsTab(
                   modifier = Modifier.weight(1f).heightIn(min = 48.dp).testTag("leave_cancel_approve_${req.id}"),
                   colors = ButtonDefaults.buttonColors(containerColor = NexColors.Primary),
                 ) { Text("Setujui Batal") }
-              } else if (isSelf && req.status in setOf(LeaveLifecycleStatus.DRAFT, LeaveLifecycleStatus.NEEDS_REVISION)) {
+              } else if (isSelf && req.status in setOf(LeaveLifecycleStatus.DRAFT, LeaveLifecycleStatus.AWAITING_DOCUMENT, LeaveLifecycleStatus.NEEDS_REVISION)) {
                 Button(
                   onClick = { onEditDraftOrRevision(req) },
                   modifier = Modifier.weight(1f).heightIn(min = 48.dp).testTag("leave_edit_${req.id}"),
                   colors = ButtonDefaults.buttonColors(containerColor = NexColors.Primary),
                 ) {
-                  Text(if (req.status == LeaveLifecycleStatus.NEEDS_REVISION) "Revisi & Kirim" else "Ubah / Kirim")
+                  Text(
+                    when (req.status) {
+                      LeaveLifecycleStatus.NEEDS_REVISION -> "Revisi & Kirim"
+                      LeaveLifecycleStatus.AWAITING_DOCUMENT -> "Lengkapi Dokumen"
+                      else -> "Ubah / Kirim"
+                    },
+                  )
                 }
                 OutlinedButton(
                   onClick = { onCancel(req) },
@@ -770,13 +828,20 @@ private fun AuditTab(logs: List<com.example.feature.leave.engine.LeaveAuditLogEn
 fun LeaveManagementHubHost(
   actor: AttendanceActorContext,
   today: AttendanceDate = AttendanceDate(2026, 12, 30),
-  repository: NexLeavePhase03ARepository = remember(actor.tenantId) {
-    NexSharedLeaveRepositoryRegistry.forTenant(actor.tenantId, today = today)
+  accessTokenProvider: (suspend () -> String?)? = null,
+  repository: NexLeavePhase03ARepository = remember(actor.tenantId, accessTokenProvider != null) {
+    NexSharedLeaveRepositoryRegistry.forTenant(
+      tenantId = actor.tenantId,
+      suspendAccessTokenProvider = accessTokenProvider,
+      today = today,
+    )
   },
   onBack: () -> Unit,
 ) {
   val engine = remember { LeavePhase03AEngine() }
   val state by repository.stateFlow.collectAsStateWithLifecycle()
+  val syncState by repository.syncState.collectAsStateWithLifecycle()
+  val remoteBalances by repository.remoteBalanceSummaries.collectAsStateWithLifecycle()
   val coroutineScope = rememberCoroutineScope()
   var scope by remember { mutableStateOf(LeaveCalendarScope.EMPLOYEE) }
   var mode by remember { mutableStateOf(LeaveCalendarViewMode.MONTHLY) }
@@ -786,10 +851,36 @@ fun LeaveManagementHubHost(
     AttendanceTimeCalculator.addDays(today, if (mode == LeaveCalendarViewMode.WEEKLY) 7 else 31)
   }
 
-  LaunchedEffect(actor.tenantId, today) {
-    repository.seedTenantDefaultsIfEmpty(actor.tenantId, today)
+  val balanceRepo: NexLeavePhase03BRepository = remember(actor.tenantId, accessTokenProvider != null) {
+    NexSharedLeaveBalanceRepositoryRegistry.forTenant(
+      tenantId = actor.tenantId,
+      suspendAccessTokenProvider = accessTokenProvider,
+    )
+  }
+  val balanceDetail by balanceRepo.detail.collectAsStateWithLifecycle()
+  val balanceOverview by balanceRepo.overview.collectAsStateWithLifecycle()
+  val balanceReconciliation by balanceRepo.reconciliation.collectAsStateWithLifecycle()
+  val balanceSyncState by balanceRepo.syncState.collectAsStateWithLifecycle()
+  val balanceRealtimeState by balanceRepo.realtimeState.collectAsStateWithLifecycle()
+  val balanceLastSyncedAt by balanceRepo.lastSyncedAtEpochMs.collectAsStateWithLifecycle()
+  val balanceIsStale by balanceRepo.isStale.collectAsStateWithLifecycle()
+
+  LaunchedEffect(actor.tenantId, accessTokenProvider) {
+    repository.attachSuspendTokenProvider(accessTokenProvider)
+    balanceRepo.attachSuspendTokenProvider(accessTokenProvider)
+    if (repository.connectivity == LeaveBackendConnectivity.CONNECTED) {
+      repository.refreshFromServer(actor)
+    }
+    // Strictly Supabase-first: loadBalanceDetail/loadOverview fail closed when unconfigured/offline.
+    balanceRepo.loadBalanceDetail(actor = actor)
+    if (engine.canManageTypesOrPolicies(actor) || engine.canApprove(actor)) {
+      balanceRepo.loadOverview(actor = actor)
+    }
   }
 
+  val localBalances = remember(state, actor) { engine.buildBalanceSummaries(state, actor) }
+  val canManageBalance = remember(actor) { engine.canManageTypesOrPolicies(actor) }
+  val canViewTeamBalance = remember(actor) { engine.canApprove(actor) }
   LeaveManagementHubScreen(
     actor = actor,
     state = state,
@@ -812,7 +903,15 @@ fun LeaveManagementHubHost(
     canApprove = engine.canApprove(actor),
     today = today,
     connectivity = repository.connectivity,
-    balanceSummaries = remember(state, actor) { engine.buildBalanceSummaries(state, actor) },
+    syncState = syncState,
+    onRefresh = {
+      coroutineScope.launch {
+        if (repository.connectivity == LeaveBackendConnectivity.CONNECTED) {
+          repository.refreshFromServer(actor)
+        }
+      }
+    },
+    balanceSummaries = if (remoteBalances.isNotEmpty()) remoteBalances else localBalances,
     selectedCalendarTypeId = filterTypeId,
     selectedCalendarDepartmentId = filterDeptId,
     onChangeCalendarScope = { scope = it },
@@ -891,6 +990,118 @@ fun LeaveManagementHubHost(
       coroutineScope.launch {
         onResult(repository.deactivateDocument(actor, reqId, docId))
       }
+    },
+    balancePolicyTabContent = {
+      LeaveBalancePolicyTab(
+        actor = actor,
+        leaveTypes = state.leaveTypes.filter { it.tenantId == actor.tenantId },
+        policies = state.policies.filter { it.tenantId == actor.tenantId },
+        today = today,
+        canManageBalance = canManageBalance,
+        canViewTeamBalance = canViewTeamBalance,
+        connectivity = balanceRepo.connectivity,
+        syncState = balanceSyncState,
+        detail = balanceDetail,
+        overview = balanceOverview,
+        reconciliation = balanceReconciliation,
+        realtimeState = balanceRealtimeState,
+        lastSyncedAtEpochMs = balanceLastSyncedAt,
+        isStale = balanceIsStale,
+        onRefresh = {
+          coroutineScope.launch {
+            balanceRepo.loadBalanceDetail(
+              actor = actor,
+              leaveTypes = state.leaveTypes,
+              policies = state.policies,
+              today = today,
+            )
+            if (canManageBalance || canViewTeamBalance) {
+              balanceRepo.loadOverview(
+                actor = actor,
+                leaveTypes = state.leaveTypes,
+                policies = state.policies,
+                today = today,
+              )
+            }
+          }
+        },
+        onAdjustOrOpening = { isOpening, empId, typeId, qty, reason, idem, onResult ->
+          coroutineScope.launch {
+            val res = if (isOpening) {
+              balanceRepo.grantOpeningBalance(
+                actor = actor,
+                leaveTypes = state.leaveTypes,
+                policies = state.policies,
+                employeeId = empId,
+                leaveTypeId = typeId,
+                quantity = qty,
+                effectiveDate = today,
+                expiresAt = null,
+                reason = reason,
+                idempotencyKey = idem,
+              )
+            } else {
+              balanceRepo.adjustBalance(
+                actor = actor,
+                leaveTypes = state.leaveTypes,
+                policies = state.policies,
+                employeeId = empId,
+                leaveTypeId = typeId,
+                quantity = qty,
+                effectiveDate = today,
+                reason = reason,
+                idempotencyKey = idem,
+              )
+            }
+            onResult(res.map { })
+          }
+        },
+        onSaveAccrualRule = { rule, onResult ->
+          coroutineScope.launch {
+            onResult(balanceRepo.upsertAccrualRule(actor, state.policies, rule).map { })
+          }
+        },
+        onRunAccrual = { typeId, periodKey, onResult ->
+          coroutineScope.launch {
+            onResult(
+              balanceRepo.runAccrual(
+                actor = actor,
+                leaveTypes = state.leaveTypes,
+                policies = state.policies,
+                leaveTypeId = typeId,
+                periodKey = periodKey,
+                asOfDate = today,
+                idempotencyKey = "ui-accrual-${actor.tenantId}-$typeId-$periodKey",
+              ).map { },
+            )
+          }
+        },
+        onRunCarryOver = { typeId, periodKey, onResult ->
+          coroutineScope.launch {
+            onResult(
+              balanceRepo.runCarryOverAndExpiration(
+                actor = actor,
+                leaveTypes = state.leaveTypes,
+                policies = state.policies,
+                leaveTypeId = typeId,
+                periodKey = periodKey,
+                asOfDate = today,
+                idempotencyKey = "ui-carryexp-${actor.tenantId}-$typeId-$periodKey",
+              ).map { },
+            )
+          }
+        },
+        onReconcile = { onResult ->
+          coroutineScope.launch {
+            onResult(balanceRepo.reconcileLedger(actor, state.leaveTypes).map { })
+          }
+        },
+        onSetPolicyActive = { polId, active, reason, onResult ->
+          coroutineScope.launch {
+            onResult(balanceRepo.setPolicyActive(actor, state.policies, polId, active, reason))
+          }
+        },
+      )
     },
     onBack = onBack,
   )

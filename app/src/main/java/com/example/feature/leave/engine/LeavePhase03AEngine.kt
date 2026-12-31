@@ -65,6 +65,12 @@ class LeavePhase03AEngine(
         LeaveLifecycleStatus.DRAFT,
         LeaveLifecycleStatus.SUBMITTED,
         LeaveLifecycleStatus.PENDING_APPROVAL,
+        LeaveLifecycleStatus.AWAITING_DOCUMENT,
+        LeaveLifecycleStatus.APPROVED,
+        LeaveLifecycleStatus.WITHDRAWN,
+      )
+      LeaveLifecycleStatus.AWAITING_DOCUMENT -> to in setOf(
+        LeaveLifecycleStatus.PENDING_APPROVAL,
         LeaveLifecycleStatus.APPROVED,
         LeaveLifecycleStatus.WITHDRAWN,
       )
@@ -84,6 +90,7 @@ class LeavePhase03AEngine(
       )
       LeaveLifecycleStatus.NEEDS_REVISION -> to in setOf(
         LeaveLifecycleStatus.PENDING_APPROVAL,
+        LeaveLifecycleStatus.AWAITING_DOCUMENT,
         LeaveLifecycleStatus.APPROVED,
         LeaveLifecycleStatus.WITHDRAWN,
       )
@@ -334,7 +341,12 @@ class LeavePhase03AEngine(
     val req = state.requests.firstOrNull { it.id == requestId && it.tenantId == actor.tenantId }
       ?: error("Pengajuan cuti tidak ditemukan.")
     val isOwner = req.employeeId == actor.employeeId || req.createdByUserId == actor.authUserId
-    val canDeleteAsOwner = isOwner && req.status in setOf(LeaveLifecycleStatus.DRAFT, LeaveLifecycleStatus.NEEDS_REVISION, LeaveLifecycleStatus.PENDING_APPROVAL)
+    val canDeleteAsOwner = isOwner && req.status in setOf(
+      LeaveLifecycleStatus.DRAFT,
+      LeaveLifecycleStatus.AWAITING_DOCUMENT,
+      LeaveLifecycleStatus.NEEDS_REVISION,
+      LeaveLifecycleStatus.PENDING_APPROVAL,
+    )
     require(canDeleteAsOwner || canManageTypesOrPolicies(actor)) {
       "Dokumen yang sudah diarsipkan/disetujui tidak dapat dihapus."
     }
@@ -648,7 +660,7 @@ class LeavePhase03AEngine(
     val existing = state.requests.firstOrNull { it.id == requestId && it.tenantId == actor.tenantId }
       ?: error("Pengajuan cuti tidak ditemukan.")
     require(existing.version == expectedVersion) { "Konflik konkuren terdeteksi pada pengajuan cuti." }
-    require(existing.status in setOf(LeaveLifecycleStatus.DRAFT, LeaveLifecycleStatus.NEEDS_REVISION)) {
+    require(existing.status in setOf(LeaveLifecycleStatus.DRAFT, LeaveLifecycleStatus.AWAITING_DOCUMENT, LeaveLifecycleStatus.NEEDS_REVISION)) {
       "Hanya pengajuan berstatus DRAFT atau NEEDS_REVISION yang dapat diperbarui."
     }
     require(existing.employeeId == actor.employeeId || existing.createdByUserId == actor.authUserId) {
@@ -1015,6 +1027,7 @@ class LeavePhase03AEngine(
 
     val nextStatus = when (req.status) {
       LeaveLifecycleStatus.DRAFT,
+      LeaveLifecycleStatus.AWAITING_DOCUMENT,
       LeaveLifecycleStatus.SUBMITTED,
       LeaveLifecycleStatus.PENDING_APPROVAL,
       LeaveLifecycleStatus.NEEDS_REVISION -> LeaveLifecycleStatus.WITHDRAWN

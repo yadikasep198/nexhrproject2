@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.rememberScrollState
@@ -125,6 +126,10 @@ fun TenantAppShell(
   var showExceptionHub by remember { mutableStateOf(false) }
   var showOvertimeHub by remember { mutableStateOf(false) }
   var showLeaveHub by remember { mutableStateOf(false) }
+  var showSchedulingHub by remember { mutableStateOf(false) }
+  var showCalendarHub by remember { mutableStateOf(false) }
+  var showPlanningHub by remember { mutableStateOf(false) }
+  var showAnalyticsHub by remember { mutableStateOf(false) }
   val geofenceEngine = remember { com.example.feature.attendance.geofence.GeofenceCoreEngine() }
   var geofenceDirectory by remember(state.context.tenantId) {
     mutableStateOf(com.example.feature.attendance.geofence.GeofenceDirectoryState())
@@ -309,6 +314,18 @@ fun TenantAppShell(
                     }
                     TextButton(onClick = { showLeaveHub = true }, modifier = Modifier.testTag("tnt_open_leave_hub_btn")) {
                       Text("Manajemen Cuti", color = NexColors.PrimaryDark, fontWeight = FontWeight.SemiBold)
+                    }
+                    TextButton(onClick = { showSchedulingHub = true }, modifier = Modifier.heightIn(min = 48.dp).testTag("tnt_open_scheduling_hub_btn")) {
+                      Text("Penjadwalan", color = NexColors.PrimaryDark, fontWeight = FontWeight.SemiBold)
+                    }
+                    TextButton(onClick = { showCalendarHub = true }, modifier = Modifier.heightIn(min = 48.dp).testTag("tnt_open_calendar_hub_btn")) {
+                      Text("Kalender & Libur", color = NexColors.PrimaryDark, fontWeight = FontWeight.SemiBold)
+                    }
+                    TextButton(onClick = { showPlanningHub = true }, modifier = Modifier.heightIn(min = 48.dp).testTag("tnt_open_planning_hub_btn")) {
+                      Text("Perencanaan SDM", color = NexColors.PrimaryDark, fontWeight = FontWeight.SemiBold)
+                    }
+                    TextButton(onClick = { showAnalyticsHub = true }, modifier = Modifier.heightIn(min = 48.dp).testTag("tnt_open_analytics_hub_btn")) {
+                      Text("Analitik & Laporan", color = NexColors.PrimaryDark, fontWeight = FontWeight.SemiBold)
                     }
                   }
                 }
@@ -558,7 +575,64 @@ fun TenantAppShell(
           role = state.context.activeRole,
           fullName = state.context.actorName,
         ),
+      accessTokenProvider = authViewModel?.let { vm -> { vm.currentAccessToken() } },
       onBack = { showLeaveHub = false },
+    )
+  }
+  if (showSchedulingHub) {
+    com.example.feature.scheduling.ui.WorkforceSchedulingHubHost(
+      actor =
+        com.example.feature.attendance.core.AttendanceActorContext(
+          authUserId = state.context.actorUserId,
+          tenantId = state.context.tenantId,
+          companyName = state.context.companyName,
+          role = state.context.activeRole,
+          fullName = state.context.actorName,
+        ),
+      accessTokenProvider = authViewModel?.let { vm -> { vm.currentAccessToken() } },
+      onBack = { showSchedulingHub = false },
+    )
+  }
+  if (showCalendarHub) {
+    com.example.feature.calendar.ui.HolidayAvailabilityHubHost(
+      actor =
+        com.example.feature.attendance.core.AttendanceActorContext(
+          authUserId = state.context.actorUserId,
+          tenantId = state.context.tenantId,
+          companyName = state.context.companyName,
+          role = state.context.activeRole,
+          fullName = state.context.actorName,
+        ),
+      accessTokenProvider = authViewModel?.let { vm -> { vm.currentAccessToken() } },
+      onBack = { showCalendarHub = false },
+    )
+  }
+  if (showPlanningHub) {
+    com.example.feature.planning.ui.WorkforcePlanningHubHost(
+      actor =
+        com.example.feature.attendance.core.AttendanceActorContext(
+          authUserId = state.context.actorUserId,
+          tenantId = state.context.tenantId,
+          companyName = state.context.companyName,
+          role = state.context.activeRole,
+          fullName = state.context.actorName,
+        ),
+      accessTokenProvider = authViewModel?.let { vm -> { vm.currentAccessToken() } },
+      onBack = { showPlanningHub = false },
+    )
+  }
+  if (showAnalyticsHub) {
+    com.example.feature.analytics.ui.AnalyticsHubHost(
+      actor =
+        com.example.feature.attendance.core.AttendanceActorContext(
+          authUserId = state.context.actorUserId,
+          tenantId = state.context.tenantId,
+          companyName = state.context.companyName,
+          role = state.context.activeRole,
+          fullName = state.context.actorName,
+        ),
+      accessTokenProvider = authViewModel?.let { vm -> { vm.currentAccessToken() } },
+      onBack = { showAnalyticsHub = false },
     )
   }
 }
