@@ -316,4 +316,25 @@ class NexStage1ReadinessTest {
     assertTrue(migration.contains("GRANT EXECUTE ON FUNCTION public.rpc_resolve_unified_auth_context(uuid, text) TO authenticated"))
   }
 
+
+  @Test
+  fun phase09a_evidence_attachment_uses_atomic_tenant_scoped_rpc_and_existing_rls() {
+    val rpcMigration = resolveRepoFile("supabase/migrations/20261231_phase09a_attach_compliance_evidence_rpc.sql").readText()
+    val rlsFix = resolveRepoFile("supabase/migrations/20261231_phase09a_attach_compliance_evidence_rls_fix.sql").readText()
+    val gateway = resolveRepoFile("src/main/java/com/example/feature/regulatory/core/data/RegulatoryEvidenceGateway.kt").readText()
+    val panel = resolveRepoFile("src/main/java/com/example/feature/regulatory/presentation/RegulatoryEvidencePanel.kt").readText()
+
+    assertTrue(rpcMigration.contains("rpc_attach_tenant_compliance_evidence"))
+    assertTrue(rpcMigration.contains("SECURITY INVOKER"))
+    assertTrue(rpcMigration.contains("rpc_check_tenant_wide_permission"))
+    assertTrue(rpcMigration.contains("GRANT EXECUTE"))
+    assertFalse(rpcMigration.contains("GRANT EXECUTE ON FUNCTION public.rpc_attach_tenant_compliance_evidence(uuid, uuid, uuid) TO anon"))
+    assertTrue(rlsFix.contains("SECURITY INVOKER"))
+    assertTrue(rlsFix.contains("trg_guard_tenant_compliance_evidence_references"))
+    assertTrue(gateway.contains("rpc_attach_tenant_compliance_evidence"))
+    assertTrue(gateway.contains("listAssessments"))
+    assertTrue(panel.contains("gateway.attachEvidence"))
+    assertTrue(panel.contains("selectedEvidenceId"))
+  }
+
 }
