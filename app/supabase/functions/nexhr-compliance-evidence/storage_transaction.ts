@@ -1,29 +1,51 @@
 export type EvidencePersistResult =
   | { status: "uploaded" }
   | { status: "upload_failed" }
+  | { status: "upload_uncertain" }
   | { status: "metadata_failed"; cleanup_failed: boolean }
   | { status: "metadata_uncertain" };
 
 export interface EvidencePersistOperations {
   upload: () => Promise<boolean>;
+  uploadedObjectExists: () => Promise<boolean | null>;
   insertMetadata: () => Promise<boolean>;
   metadataExists: () => Promise<boolean | null>;
   removeUploadedObject: () => Promise<void>;
 }
 
-/**
- * Keeps Storage and metadata consistent. After an unsuccessful or ambiguous
- * metadata insert, verify the exact metadata identity before deleting the
- * object. If verification itself fails, retain the object and surface an
- * uncertain result rather than risk deleting an object with committed metadata.
- */
+export interface StorageListEntry {
+  name: string;
+  id: string | null;
+}
+
+/** A folder may share the expected name; only entries with a file id prove object existence. */
+export function hasExactStorageObject(
+  entries: readonly StorageListEntry[],
+  expectedName: string,
+): boolean {
+  return entries.some((entry) => entry.id !== null && entry.name === expectedName);
+}
+
+/** Reconcile ambiguous remote writes before taking compensating action. */
 export async function persistEvidence(
   operations: EvidencePersistOperations,
 ): Promise<EvidencePersistResult> {
+  let uploadSaved = false;
   try {
-    if (!(await operations.upload())) return { status: "upload_failed" };
+    uploadSaved = await operations.upload();
   } catch {
-    return { status: "upload_failed" };
+    uploadSaved = false;
+  }
+
+  if (!uploadSaved) {
+    let objectPresent: boolean | null;
+    try {
+      objectPresent = await operations.uploadedObjectExists();
+    } catch {
+      objectPresent = null;
+    }
+    if (objectPresent === null) return { status: "upload_uncertain" };
+    if (!objectPresent) return { status: "upload_failed" };
   }
 
   let metadataSaved = false;
