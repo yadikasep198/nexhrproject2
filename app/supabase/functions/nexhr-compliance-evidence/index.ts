@@ -142,6 +142,16 @@ Deno.serve(async (req: Request) => {
       });
       return !error;
     },
+    uploadedObjectExists: async () => {
+      const folder = `${tenantId}/${evidenceId}`;
+      const expectedName = `evidence.${extension(actualMime)}`;
+      const { data, error } = await admin.storage.from(BUCKET).list(folder, {
+        limit: 10,
+        search: expectedName,
+      });
+      if (error) return null;
+      return (data ?? []).some((entry) => entry.name === expectedName);
+    },
     insertMetadata: async () => {
       const { error } = await admin.from("tenant_compliance_evidence").insert({
         id: evidenceId,
@@ -174,6 +184,13 @@ Deno.serve(async (req: Request) => {
   });
   if (persisted.status === "upload_failed") {
     return reply({ error: "Evidence upload failed" }, 502, origin);
+  }
+  if (persisted.status === "upload_uncertain") {
+    console.error("Compliance evidence Storage state is uncertain", {
+      tenant_id: tenantId,
+      evidence_id: evidenceId,
+    });
+    return reply({ error: "Evidence upload status is being reconciled" }, 503, origin);
   }
   if (persisted.status === "metadata_uncertain") {
     console.error("Compliance evidence metadata state is uncertain", {
