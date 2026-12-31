@@ -68,6 +68,12 @@ CREATE UNIQUE INDEX IF NOT EXISTS idx_schedule_assignments_idempotency
   ON public.schedule_assignments (tenant_id, idempotency_key)
   WHERE idempotency_key IS NOT NULL;
 
-CREATE UNIQUE INDEX IF NOT EXISTS idx_shift_exchange_idempotency
-  ON public.shift_exchange_requests (tenant_id, idempotency_key)
-  WHERE idempotency_key IS NOT NULL;
+DO $indexes$
+BEGIN
+  IF to_regclass('public.shift_exchange_requests') IS NOT NULL THEN
+    CREATE UNIQUE INDEX IF NOT EXISTS idx_shift_exchange_idempotency
+      ON public.shift_exchange_requests (tenant_id, idempotency_key)
+      WHERE idempotency_key IS NOT NULL;
+  END IF;
+END
+$indexes$;
