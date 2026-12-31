@@ -14,9 +14,9 @@ const ORIGINS = (Deno.env.get("ALLOWED_CORS_ORIGINS") ?? "")
   .split(",").map((v) => v.trim()).filter(Boolean);
 
 function headers(origin: string | null): HeadersInit {
-  const allowedOrigin = origin && ORIGINS.includes(origin) ? origin : (ORIGINS[0] ?? "");
+  const allowedOrigin = origin && ORIGINS.includes(origin) ? origin : "";
   return {
-    "Access-Control-Allow-Origin": allowedOrigin,
+    ...(allowedOrigin ? { "Access-Control-Allow-Origin": allowedOrigin } : {}),
     "Access-Control-Allow-Headers": "authorization, apikey, x-client-info, content-type",
     "Access-Control-Allow-Methods": "POST, OPTIONS",
     "Content-Type": "application/json",
@@ -43,6 +43,7 @@ function extension(mime: string): string {
 
 Deno.serve(async (req: Request) => {
   const origin = req.headers.get("origin");
+  if (origin && !ORIGINS.includes(origin)) return reply({ error: "Origin is not allowed" }, 403, null);
   if (req.method === "OPTIONS") return new Response("ok", { headers: headers(origin) });
   if (req.method !== "POST") return reply({ error: "Method not allowed" }, 405, origin);
   if (!URL || !ANON || !SERVICE) return reply({ error: "Evidence gateway is not configured" }, 503, origin);
@@ -57,6 +58,10 @@ Deno.serve(async (req: Request) => {
   const { data: userResult, error: userError } = await userClient.auth.getUser(jwt);
   if (userError || !userResult.user) return reply({ error: "Invalid or expired session" }, 401, origin);
 
+  const declaredLength = Number(req.headers.get("content-length") ?? "0");
+  if (declaredLength > MAX_BYTES + 128 * 1024) {
+    return reply({ error: "Request exceeds the upload size limit" }, 413, origin);
+  }
   let form: FormData;
   try { form = await req.formData(); } catch { return reply({ error: "Expected multipart form data" }, 400, origin); }
   const tenantId = String(form.get("tenant_id") ?? "").trim();
