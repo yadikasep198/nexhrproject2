@@ -105,7 +105,6 @@ import com.example.feature.manager.presentation.ManagerAppShell
 import com.example.feature.manager.presentation.ManagerViewModel
 import com.example.feature.payroll.core.data.PreviewPayrollRepository
 import com.example.feature.payroll.presentation.PayrollAppShell
-import com.example.feature.payroll.presentation.PayrollUiState
 import com.example.feature.payroll.presentation.PayrollViewModel
 import com.example.feature.profile.presentation.EmployeeProfileScreen
 import com.example.feature.profile.presentation.ProfileViewModel
@@ -599,7 +598,7 @@ private fun NexAuthorizedDashboardShell(
       if (isLiveSupabase) null
       else PayrollViewModel(
         repository = PreviewPayrollRepository(),
-        initialContext = PayrollUiState().context,
+        initialContext = PreviewPayrollRepository.createPreviewContext(),
         allowPersonaSimulation = true,
       )
     }
