@@ -61,9 +61,9 @@ import com.example.feature.hr.organization.presentation.HrOrganizationScreen
 import com.example.feature.hr.processes.presentation.HrProcessesScreen
 import com.example.feature.profile.presentation.EmployeeProfileScreen
 import com.example.feature.profile.presentation.ProfileViewModel
-import com.example.feature.regulatory.presentation.RegulatoryLiveHost
-import com.example.feature.workforce.core.domain.WorkforceContext
-import com.example.feature.workforce.presentation.WorkforceIntelligenceScreen
+import com.example.feature.regulatory.core.domain.RegulatoryContext
+import com.example.feature.regulatory.presentation.RegulatoryIntelligenceScreen
+import com.example.feature.intelligence.ui.IntelligenceHubHost
 import com.example.feature.anomaly.core.domain.AnomalyContext
 import com.example.feature.anomaly.presentation.AnomalyHubScreen
 import com.example.feature.copilot.core.domain.CopilotContext
@@ -125,6 +125,11 @@ fun HrAppShell(
   var showAnalyticsHub by remember { mutableStateOf(false) }
   var showPerformanceHub by remember { mutableStateOf(false) }
   var showLndHub by remember { mutableStateOf(false) }
+  var showCareerHub by remember { mutableStateOf(false) }
+  var showEngagementHub by remember { mutableStateOf(false) }
+  var showRelationsHub by remember { mutableStateOf(false) }
+  var showDocumentsHub by remember { mutableStateOf(false) }
+  var showComplianceHub by remember { mutableStateOf(false) }
   val snackbarHostState = remember { SnackbarHostState() }
 
   LaunchedEffect(state.feedbackMessage) {
@@ -356,6 +361,36 @@ fun HrAppShell(
                       ) {
                         Text("Pelatihan & L&D", color = NexColors.PrimaryDark, fontWeight = FontWeight.SemiBold)
                       }
+                      TextButton(
+                        onClick = { showCareerHub = true },
+                        modifier = Modifier.heightIn(min = 48.dp).testTag("hr_open_career_hub_btn"),
+                      ) {
+                        Text("Karier & Suksesi", color = NexColors.PrimaryDark, fontWeight = FontWeight.SemiBold)
+                      }
+                      TextButton(
+                        onClick = { showEngagementHub = true },
+                        modifier = Modifier.heightIn(min = 48.dp).testTag("hr_open_engagement_hub_btn"),
+                      ) {
+                        Text("Engagement", color = NexColors.PrimaryDark, fontWeight = FontWeight.SemiBold)
+                      }
+                      TextButton(
+                        onClick = { showRelationsHub = true },
+                        modifier = Modifier.heightIn(min = 48.dp).testTag("hr_open_relations_hub_btn"),
+                      ) {
+                        Text("Relasi & Kasus", color = NexColors.PrimaryDark, fontWeight = FontWeight.SemiBold)
+                      }
+                      TextButton(
+                        onClick = { showDocumentsHub = true },
+                        modifier = Modifier.heightIn(min = 48.dp).testTag("hr_open_documents_hub_btn"),
+                      ) {
+                        Text("Dokumen", color = NexColors.PrimaryDark, fontWeight = FontWeight.SemiBold)
+                      }
+                      TextButton(
+                        onClick = { showComplianceHub = true },
+                        modifier = Modifier.heightIn(min = 48.dp).testTag("hr_open_compliance_hub_btn"),
+                      ) {
+                        Text("Kepatuhan", color = NexColors.PrimaryDark, fontWeight = FontWeight.SemiBold)
+                      }
                     }
                   }
                 }
@@ -382,21 +417,30 @@ fun HrAppShell(
     }
   }
   if (showRegulatoryHub) {
-    RegulatoryLiveHost(
-      authViewModel = authViewModel,
-      onBack = { showRegulatoryHub = false },
-    )
-  }
-  if (showWorkforceHub) {
-    WorkforceIntelligenceScreen(
+    RegulatoryIntelligenceScreen(
       context =
-        WorkforceContext(
+        RegulatoryContext(
           tenantId = state.context.tenantId,
           companyName = state.context.companyName,
           actorId = state.context.actorEmployeeId,
           actorName = state.context.actorName,
           role = state.context.activeRole,
         ),
+      onBack = { showRegulatoryHub = false },
+    )
+  }
+  if (showWorkforceHub) {
+    IntelligenceHubHost(
+      actor =
+        com.example.feature.attendance.core.AttendanceActorContext(
+          authUserId = state.context.actorEmployeeId,
+          tenantId = state.context.tenantId,
+          companyName = state.context.companyName,
+          role = state.context.activeRole,
+          fullName = state.context.actorName,
+          employeeId = state.context.actorEmployeeId,
+        ),
+      accessTokenProvider = authViewModel?.let { vm -> { vm.currentAccessToken() } },
       onBack = { showWorkforceHub = false },
     )
   }
@@ -592,6 +636,81 @@ fun HrAppShell(
         ),
       accessTokenProvider = authViewModel?.let { vm -> { vm.currentAccessToken() } },
       onBack = { showLndHub = false },
+    )
+  }
+  if (showCareerHub) {
+    com.example.feature.career.ui.CareerHubHost(
+      actor =
+        com.example.feature.attendance.core.AttendanceActorContext(
+          authUserId = state.context.actorEmployeeId,
+          tenantId = state.context.tenantId,
+          companyName = state.context.companyName,
+          role = state.context.activeRole,
+          fullName = state.context.actorName,
+          employeeId = state.context.actorEmployeeId,
+        ),
+      accessTokenProvider = authViewModel?.let { vm -> { vm.currentAccessToken() } },
+      onBack = { showCareerHub = false },
+    )
+  }
+  if (showEngagementHub) {
+    com.example.feature.engagement.ui.EngagementHubHost(
+      actor =
+        com.example.feature.attendance.core.AttendanceActorContext(
+          authUserId = state.context.actorEmployeeId,
+          tenantId = state.context.tenantId,
+          companyName = state.context.companyName,
+          role = state.context.activeRole,
+          fullName = state.context.actorName,
+          employeeId = state.context.actorEmployeeId,
+        ),
+      accessTokenProvider = authViewModel?.let { vm -> { vm.currentAccessToken() } },
+      onBack = { showEngagementHub = false },
+    )
+  }
+  if (showRelationsHub) {
+    com.example.feature.relations.ui.RelationsHubHost(
+      actor =
+        com.example.feature.attendance.core.AttendanceActorContext(
+          authUserId = state.context.actorEmployeeId,
+          tenantId = state.context.tenantId,
+          companyName = state.context.companyName,
+          role = state.context.activeRole,
+          fullName = state.context.actorName,
+          employeeId = state.context.actorEmployeeId,
+        ),
+      accessTokenProvider = authViewModel?.let { vm -> { vm.currentAccessToken() } },
+      onBack = { showRelationsHub = false },
+    )
+  }
+  if (showDocumentsHub) {
+    com.example.feature.documents.ui.DocumentsHubHost(
+      actor =
+        com.example.feature.attendance.core.AttendanceActorContext(
+          authUserId = state.context.actorEmployeeId,
+          tenantId = state.context.tenantId,
+          companyName = state.context.companyName,
+          role = state.context.activeRole,
+          fullName = state.context.actorName,
+          employeeId = state.context.actorEmployeeId,
+        ),
+      accessTokenProvider = authViewModel?.let { vm -> { vm.currentAccessToken() } },
+      onBack = { showDocumentsHub = false },
+    )
+  }
+  if (showComplianceHub) {
+    com.example.feature.compliance.ui.ComplianceHubHost(
+      actor =
+        com.example.feature.attendance.core.AttendanceActorContext(
+          authUserId = state.context.actorEmployeeId,
+          tenantId = state.context.tenantId,
+          companyName = state.context.companyName,
+          role = state.context.activeRole,
+          fullName = state.context.actorName,
+          employeeId = state.context.actorEmployeeId,
+        ),
+      accessTokenProvider = authViewModel?.let { vm -> { vm.currentAccessToken() } },
+      onBack = { showComplianceHub = false },
     )
   }
 }

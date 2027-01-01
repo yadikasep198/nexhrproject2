@@ -57,11 +57,14 @@ class SupabaseRealtimeClient(
     "attendance_clarification_requests", "attendance_corrections", "attendance_daily_summaries",
     "attendance_events", "attendance_exception_records", "attendance_records",
     "attendance_selfie_evidence", "branches", "calendar_events", "calendar_publications",
-    "companies", "customer_feedback", "departments",
-    "divisions", "employee_activity_logs", "employee_availability_overrides", "employee_documents", "employee_employment_history",
-    "employee_lifecycle_events", "employee_movements", "employee_profile_correction_requests",
-    "employee_tasks", "employees", "experience_analytics_snapshots", "holiday_calendars",
-    "hr_cases", "hr_requests", "job_levels", "leave_accrual_rules", "leave_accrual_runs",
+    "career_paths", "career_progressions", "companies", "compliance_audits", "compliance_corrective_actions", "compliance_obligations", "corrective_actions", "critical_positions", "customer_feedback", "departments",
+    "divisions", "employee_activity_logs", "employee_availability_overrides", "employee_document_verifications", "employee_documents", "employee_employment_history",
+    "employee_feedback", "employee_lifecycle_events", "employee_movements", "employee_profile_correction_requests",
+    "employee_recognition", "employee_relations_case_assignments", "employee_relations_cases",
+    "employee_tasks", "employees", "employment_contract_amendments", "employment_contract_approvals", "employment_contract_signatures", "employment_contracts", "engagement_risk_indicators", "engagement_surveys",
+    "experience_analytics_snapshots", "holiday_calendars",
+    "hr_cases", "hr_policy_versions", "hr_requests", "internal_mobility_applications", "internal_mobility_opportunities",
+    "internal_mobility_preferences", "investigation_tasks", "job_levels", "leave_accrual_rules", "leave_accrual_runs",
     "leave_approval_steps", "leave_audit_logs", "leave_calendar_entries", "leave_policies",
     "leave_policy_activation_history", "leave_request_attachments",
     "leave_request_balance_references", "leave_requests", "leave_status_history",
@@ -71,7 +74,7 @@ class SupabaseRealtimeClient(
     "lnd_training_catalog", "lnd_training_effectiveness", "lnd_training_enrollments",
     "lnd_training_expenses", "lnd_training_needs", "lnd_training_programs",
     "lnd_training_schedules", "lnd_training_waitlists",
-    "memberships", "notifications",
+    "mediation_sessions", "memberships", "notifications",
     "overtime_approval_history", "overtime_calculation_results", "overtime_execution_records",
     "overtime_payroll_references", "overtime_requests", "payroll_corrections", "payroll_periods",
     "payroll_run_items", "payroll_runs", "payslips",
@@ -80,31 +83,25 @@ class SupabaseRealtimeClient(
     "performance_improvement_plans", "performance_kpi_assignments",
     "performance_kpi_measurements", "performance_manager_assessments",
     "performance_reviews", "performance_self_assessments",
-    "positions", "reporting_lines",
+    "positions", "preventive_actions", "promotion_readiness_assessments", "recognition_categories", "regulatory_impact_assessments", "reporting_lines",
     "schedule_approval_steps", "schedule_assignment_history", "schedule_assignments",
     "schedule_conflicts", "schedule_events", "schedule_exceptions",
     "self_service_requests", "shift_assignments", "shift_exchange_requests",
-    "shift_rotation_rules", "shift_rotation_runs", "shifts", "support_ticket_messages",
-    "support_tickets", "tenant_lifecycle_events", "tenant_onboarding_journeys",
+    "shift_rotation_rules", "shift_rotation_runs", "shifts",
+    "succession_approvals", "succession_candidates", "succession_development_actions", "succession_plans",
+    "support_ticket_messages",
+    "support_tickets", "talent_pool_members", "talent_pools", "tenant_lifecycle_events", "tenant_onboarding_journeys",
     "tenant_onboarding_steps", "tenant_onboarding_tasks", "work_schedules", "workflow_assignments",
     "workforce_analytics_events", "workforce_analytics_preferences",
     "workforce_analytics_snapshots", "workforce_capacity_snapshots",
     "workforce_demand_plans", "workforce_demand_requirements",
-    "workforce_forecasts", "workforce_gap_analyses", "workforce_insights",
-    "workforce_optimization_recommendations", "workforce_optimization_runs",
-    "workforce_plan_approvals", "workforce_plan_revisions",
+    "workforce_forecasts", "workforce_forecast_runs", "workforce_gap_analyses",
+    "workforce_headcount_snapshots", "workforce_insight_actions", "workforce_insights",
+    "workforce_intelligence_settings", "workforce_optimization_recommendations",
+    "workforce_optimization_runs", "workforce_plan_approvals", "workforce_plan_revisions",
     "workforce_planning_events", "workforce_planning_scenarios",
     "workforce_report_definitions", "workforce_report_exports",
-    "workforce_report_runs", "working_day_policies",
-    "regulatory_impact_assessments", "regulatory_action_items", "regulatory_review_comments",
-  )
-
-  // Global regulatory catalogue tables have no tenant_id column. RLS still governs
-  // row visibility; these subscriptions intentionally carry no client tenant filter.
-  private val globalTables = listOf(
-    "regulatory_sources", "regulatory_versions", "regulatory_articles",
-    "regulatory_relationships", "regulatory_change_events", "regulatory_analysis",
-    "regulatory_obligations", "regulatory_references", "regulatory_verification_records",
+    "workforce_report_runs", "workforce_scenarios", "working_day_policies",
   )
 
   private val activeSockets = ConcurrentHashMap.newKeySet<WebSocket>()
@@ -184,14 +181,6 @@ class SupabaseRealtimeClient(
               .put("schema", "public")
               .put("table", table)
               .put("filter", "tenant_id=eq.$tenantId"),
-          )
-        }
-        globalTables.forEach { table ->
-          subscriptions.put(
-            JSONObject()
-              .put("event", "*")
-              .put("schema", "public")
-              .put("table", table),
           )
         }
         subscriptions.put(
@@ -411,6 +400,64 @@ class SupabaseRealtimeClient(
       "lnd_training_budgets",
       "lnd_training_expenses",
       "lnd_training_effectiveness",
+    )
+    val CAREER_TABLES = setOf(
+      "career_paths",
+      "career_progressions",
+      "promotion_readiness_assessments",
+      "internal_mobility_opportunities",
+      "internal_mobility_applications",
+      "internal_mobility_preferences",
+      "talent_pools",
+      "talent_pool_members",
+      "critical_positions",
+      "succession_plans",
+      "succession_candidates",
+      "succession_development_actions",
+      "succession_approvals",
+    )
+    // Only safe non-anonymous Phase 03J tables (never responses, answers, or participation).
+    val ENGAGEMENT_TABLES = setOf(
+      "engagement_surveys",
+      "employee_feedback",
+      "employee_recognition",
+      "engagement_risk_indicators",
+      "recognition_categories",
+    )
+    // Only safe non-sensitive Phase 03K workflow metadata tables (never identity vault, findings, evidence, interviews, comms, or disciplinary).
+    val RELATIONS_TABLES = setOf(
+      "employee_relations_cases",
+      "employee_relations_case_assignments",
+      "investigation_tasks",
+      "mediation_sessions",
+      "corrective_actions",
+      "preventive_actions",
+    )
+    // Only safe non-sensitive Phase 03L status tables (never audit logs, access logs, storage paths, or template bodies).
+    val DOCUMENTS_TABLES = setOf(
+      "employee_documents",
+      "employee_document_verifications",
+      "employment_contracts",
+      "employment_contract_approvals",
+      "employment_contract_signatures",
+      "employment_contract_amendments",
+    )
+    // Only safe non-sensitive Phase 03M workflow status tables (never evidence paths, findings, or acks).
+    val COMPLIANCE_TABLES = setOf(
+      "compliance_obligations",
+      "hr_policy_versions",
+      "compliance_audits",
+      "compliance_corrective_actions",
+      "regulatory_impact_assessments",
+    )
+    val INTELLIGENCE_TABLES = setOf(
+      "workforce_insight_actions",
+      "workforce_intelligence_settings",
+      "workforce_forecast_runs",
+      "workforce_forecast_results",
+      "workforce_scenarios",
+      "workforce_insights",
+      "workforce_headcount_snapshots",
     )
   }
 }

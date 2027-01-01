@@ -576,6 +576,30 @@ private fun NexAuthorizedDashboardShell(
       tenantId = tenantId,
       suspendAccessTokenProvider = { authViewModel.currentAccessToken() },
     )
+    val careerRepo = com.example.feature.career.NexSharedCareerRepositoryRegistry.forTenant(
+      tenantId = tenantId,
+      suspendAccessTokenProvider = { authViewModel.currentAccessToken() },
+    )
+    val engagementRepo = com.example.feature.engagement.NexSharedEngagementRepositoryRegistry.forTenant(
+      tenantId = tenantId,
+      suspendAccessTokenProvider = { authViewModel.currentAccessToken() },
+    )
+    val relationsRepo = com.example.feature.relations.NexSharedRelationsRepositoryRegistry.forTenant(
+      tenantId = tenantId,
+      suspendAccessTokenProvider = { authViewModel.currentAccessToken() },
+    )
+    val documentsRepo = com.example.feature.documents.NexSharedDocumentsRepositoryRegistry.forTenant(
+      tenantId = tenantId,
+      suspendAccessTokenProvider = { authViewModel.currentAccessToken() },
+    )
+    val complianceRepo = com.example.feature.compliance.NexSharedComplianceRepositoryRegistry.forTenant(
+      tenantId = tenantId,
+      suspendAccessTokenProvider = { authViewModel.currentAccessToken() },
+    )
+    val intelligenceRepo = com.example.feature.intelligence.NexSharedIntelligenceRepositoryRegistry.forTenant(
+      tenantId = tenantId,
+      suspendAccessTokenProvider = { authViewModel.currentAccessToken() },
+    )
     launch {
       liveRealtimeClient.connectionState.collect { rtState ->
         balanceRepo.updateRealtimeState(rtState)
@@ -585,6 +609,12 @@ private fun NexAuthorizedDashboardShell(
         analyticsRepo.updateRealtimeState(rtState)
         perfRepo.updateRealtimeState(rtState)
         lndRepo.updateRealtimeState(rtState)
+        careerRepo.updateRealtimeState(rtState)
+        engagementRepo.updateRealtimeState(rtState)
+        relationsRepo.updateRealtimeState(rtState)
+        documentsRepo.updateRealtimeState(rtState)
+        complianceRepo.updateRealtimeState(rtState)
+        intelligenceRepo.updateRealtimeState(rtState)
       }
     }
     liveRealtimeClient.observeTenantChanges(tenantId) { authViewModel.currentAccessToken() }.collect { change ->
@@ -643,6 +673,36 @@ private fun NexAuthorizedDashboardShell(
             table = change.table,
             eventKey = tsKey,
             actor = actorForSync,
+          )
+          careerRepo.onRealtimeEvent(
+            table = change.table,
+            eventKey = tsKey,
+            actor = actorForSync,
+          )
+          engagementRepo.onRealtimeEvent(
+            table = change.table,
+            eventKey = tsKey,
+            actor = actorForSync,
+          )
+          relationsRepo.onRealtimeEvent(
+            table = change.table,
+            eventKey = tsKey,
+            actor = actorForSync,
+          )
+          documentsRepo.onRealtimeEvent(
+            actor = actorForSync,
+            table = change.table,
+            eventKey = tsKey,
+          )
+          complianceRepo.onRealtimeEvent(
+            actor = actorForSync,
+            table = change.table,
+            eventKey = tsKey,
+          )
+          intelligenceRepo.onRealtimeEvent(
+            actor = actorForSync,
+            table = change.table,
+            eventKey = tsKey,
           )
         }
         change.table in setOf(
@@ -740,6 +800,61 @@ private fun NexAuthorizedDashboardShell(
           actor = actorForSync,
         )
       }
+      if (change.table != SupabaseRealtimeClient.RECONNECT_RESYNC_TABLE &&
+        change.table in SupabaseRealtimeClient.CAREER_TABLES
+      ) {
+        careerRepo.onRealtimeEvent(
+          table = change.table,
+          eventKey = "${change.table}|${change.event}|${change.commitTimestamp.orEmpty()}",
+          actor = actorForSync,
+        )
+      }
+      if (change.table != SupabaseRealtimeClient.RECONNECT_RESYNC_TABLE &&
+        change.table in SupabaseRealtimeClient.ENGAGEMENT_TABLES
+      ) {
+        engagementRepo.onRealtimeEvent(
+          table = change.table,
+          eventKey = "${change.table}|${change.event}|${change.commitTimestamp.orEmpty()}",
+          actor = actorForSync,
+        )
+      }
+      if (change.table != SupabaseRealtimeClient.RECONNECT_RESYNC_TABLE &&
+        change.table in SupabaseRealtimeClient.RELATIONS_TABLES
+      ) {
+        relationsRepo.onRealtimeEvent(
+          table = change.table,
+          eventKey = "${change.table}|${change.event}|${change.commitTimestamp.orEmpty()}",
+          actor = actorForSync,
+        )
+      }
+      if (change.table != SupabaseRealtimeClient.RECONNECT_RESYNC_TABLE &&
+        change.table in SupabaseRealtimeClient.DOCUMENTS_TABLES
+      ) {
+        documentsRepo.onRealtimeEvent(
+          actor = actorForSync,
+          table = change.table,
+          eventKey = "${change.table}|${change.event}|${change.commitTimestamp.orEmpty()}",
+        )
+      }
+      if (change.table != SupabaseRealtimeClient.RECONNECT_RESYNC_TABLE &&
+        change.table in SupabaseRealtimeClient.COMPLIANCE_TABLES
+      ) {
+        complianceRepo.onRealtimeEvent(
+          actor = actorForSync,
+          table = change.table,
+          eventKey = "${change.table}|${change.event}|${change.commitTimestamp.orEmpty()}",
+        )
+      }
+      if (change.table != SupabaseRealtimeClient.RECONNECT_RESYNC_TABLE &&
+        (change.table in SupabaseRealtimeClient.INTELLIGENCE_TABLES ||
+          change.table in SupabaseRealtimeClient.ANALYTICS_SOURCE_TABLES)
+      ) {
+        intelligenceRepo.onRealtimeEvent(
+          actor = actorForSync,
+          table = change.table,
+          eventKey = "${change.table}|${change.event}|${change.commitTimestamp.orEmpty()}",
+        )
+      }
     }
   }
   DisposableEffect(liveRealtimeClient) {
@@ -804,6 +919,11 @@ private fun NexAuthorizedDashboardShell(
   var showEmployeeCalendarHub by remember { mutableStateOf(false) }
   var showEmployeePerformanceHub by remember { mutableStateOf(false) }
   var showEmployeeLndHub by remember { mutableStateOf(false) }
+  var showEmployeeCareerHub by remember { mutableStateOf(false) }
+  var showEmployeeEngagementHub by remember { mutableStateOf(false) }
+  var showEmployeeRelationsHub by remember { mutableStateOf(false) }
+  var showEmployeeDocumentsHub by remember { mutableStateOf(false) }
+  var showEmployeeComplianceHub by remember { mutableStateOf(false) }
   var showGeofenceVerificationScreen by remember { mutableStateOf(false) }
 
   LaunchedEffect(authorizedSession.sessionId, authorizedSession.activeTenantId, authorizedRole) {
@@ -1245,6 +1365,51 @@ private fun NexAuthorizedDashboardShell(
                       color = NexColors.PrimaryDark,
                     )
                   }
+                  androidx.compose.material3.TextButton(
+                    onClick = { showEmployeeCareerHub = true },
+                    modifier = Modifier.heightIn(min = 48.dp).testTag("emp_open_career_hub_btn"),
+                  ) {
+                    androidx.compose.material3.Text(
+                      "Karier & Suksesi",
+                      color = NexColors.PrimaryDark,
+                    )
+                  }
+                  androidx.compose.material3.TextButton(
+                    onClick = { showEmployeeEngagementHub = true },
+                    modifier = Modifier.heightIn(min = 48.dp).testTag("emp_open_engagement_hub_btn"),
+                  ) {
+                    androidx.compose.material3.Text(
+                      "Engagement",
+                      color = NexColors.PrimaryDark,
+                    )
+                  }
+                  androidx.compose.material3.TextButton(
+                    onClick = { showEmployeeRelationsHub = true },
+                    modifier = Modifier.heightIn(min = 48.dp).testTag("emp_open_relations_hub_btn"),
+                  ) {
+                    androidx.compose.material3.Text(
+                      "Relasi & Kasus",
+                      color = NexColors.PrimaryDark,
+                    )
+                  }
+                  androidx.compose.material3.TextButton(
+                    onClick = { showEmployeeDocumentsHub = true },
+                    modifier = Modifier.heightIn(min = 48.dp).testTag("emp_open_documents_hub_btn"),
+                  ) {
+                    androidx.compose.material3.Text(
+                      "Dokumen",
+                      color = NexColors.PrimaryDark,
+                    )
+                  }
+                  androidx.compose.material3.TextButton(
+                    onClick = { showEmployeeComplianceHub = true },
+                    modifier = Modifier.heightIn(min = 48.dp).testTag("emp_open_compliance_hub_btn"),
+                  ) {
+                    androidx.compose.material3.Text(
+                      "Kepatuhan",
+                      color = NexColors.PrimaryDark,
+                    )
+                  }
                 }
               }
               EmployeeProfileScreen(
@@ -1453,6 +1618,101 @@ private fun NexAuthorizedDashboardShell(
         ),
       accessTokenProvider = { authViewModel.currentAccessToken() },
       onBack = { showEmployeeLndHub = false },
+    )
+  }
+
+  if (showEmployeeCareerHub) {
+    com.example.feature.career.ui.CareerHubHost(
+      actor =
+        AttendanceActorContext(
+          authUserId = authorizedSession.authUserId.ifBlank { uiState.employee.id },
+          tenantId = uiState.tenant.id,
+          companyName = uiState.tenant.companyName,
+          role = NexRole.EMPLOYEE,
+          fullName = uiState.employee.fullName,
+          employeeId = uiState.employee.id,
+          employeeNumber = uiState.employee.nip,
+          departmentId = uiState.employee.department,
+          branchId = uiState.tenant.branchName,
+        ),
+      accessTokenProvider = { authViewModel.currentAccessToken() },
+      onBack = { showEmployeeCareerHub = false },
+    )
+  }
+
+  if (showEmployeeEngagementHub) {
+    com.example.feature.engagement.ui.EngagementHubHost(
+      actor =
+        AttendanceActorContext(
+          authUserId = authorizedSession.authUserId.ifBlank { uiState.employee.id },
+          tenantId = uiState.tenant.id,
+          companyName = uiState.tenant.companyName,
+          role = NexRole.EMPLOYEE,
+          fullName = uiState.employee.fullName,
+          employeeId = uiState.employee.id,
+          employeeNumber = uiState.employee.nip,
+          departmentId = uiState.employee.department,
+          branchId = uiState.tenant.branchName,
+        ),
+      accessTokenProvider = { authViewModel.currentAccessToken() },
+      onBack = { showEmployeeEngagementHub = false },
+    )
+  }
+
+  if (showEmployeeRelationsHub) {
+    com.example.feature.relations.ui.RelationsHubHost(
+      actor =
+        AttendanceActorContext(
+          authUserId = authorizedSession.authUserId.ifBlank { uiState.employee.id },
+          tenantId = uiState.tenant.id,
+          companyName = uiState.tenant.companyName,
+          role = NexRole.EMPLOYEE,
+          fullName = uiState.employee.fullName,
+          employeeId = uiState.employee.id,
+          employeeNumber = uiState.employee.nip,
+          departmentId = uiState.employee.department,
+          branchId = uiState.tenant.branchName,
+        ),
+      accessTokenProvider = { authViewModel.currentAccessToken() },
+      onBack = { showEmployeeRelationsHub = false },
+    )
+  }
+
+  if (showEmployeeDocumentsHub) {
+    com.example.feature.documents.ui.DocumentsHubHost(
+      actor =
+        AttendanceActorContext(
+          authUserId = authorizedSession.authUserId.ifBlank { uiState.employee.id },
+          tenantId = uiState.tenant.id,
+          companyName = uiState.tenant.companyName,
+          role = NexRole.EMPLOYEE,
+          fullName = uiState.employee.fullName,
+          employeeId = uiState.employee.id,
+          employeeNumber = uiState.employee.nip,
+          departmentId = uiState.employee.department,
+          branchId = uiState.tenant.branchName,
+        ),
+      accessTokenProvider = { authViewModel.currentAccessToken() },
+      onBack = { showEmployeeDocumentsHub = false },
+    )
+  }
+
+  if (showEmployeeComplianceHub) {
+    com.example.feature.compliance.ui.ComplianceHubHost(
+      actor =
+        AttendanceActorContext(
+          authUserId = authorizedSession.authUserId.ifBlank { uiState.employee.id },
+          tenantId = uiState.tenant.id,
+          companyName = uiState.tenant.companyName,
+          role = NexRole.EMPLOYEE,
+          fullName = uiState.employee.fullName,
+          employeeId = uiState.employee.id,
+          employeeNumber = uiState.employee.nip,
+          departmentId = uiState.employee.department,
+          branchId = uiState.tenant.branchName,
+        ),
+      accessTokenProvider = { authViewModel.currentAccessToken() },
+      onBack = { showEmployeeComplianceHub = false },
     )
   }
 

@@ -63,9 +63,9 @@ import com.example.feature.payroll.reports.presentation.PayrollReportsScreen
 import com.example.feature.payroll.runs.presentation.PayrollRunsScreen
 import com.example.feature.profile.presentation.EmployeeProfileScreen
 import com.example.feature.profile.presentation.ProfileViewModel
-import com.example.feature.regulatory.presentation.RegulatoryLiveHost
-import com.example.feature.workforce.core.domain.WorkforceContext
-import com.example.feature.workforce.presentation.WorkforceIntelligenceScreen
+import com.example.feature.regulatory.core.domain.RegulatoryContext
+import com.example.feature.regulatory.presentation.RegulatoryIntelligenceScreen
+import com.example.feature.intelligence.ui.IntelligenceHubHost
 import com.example.feature.anomaly.core.domain.AnomalyContext
 import com.example.feature.anomaly.presentation.AnomalyHubScreen
 import com.example.feature.copilot.core.domain.CopilotContext
@@ -124,6 +124,11 @@ fun PayrollAppShell(
   var showAnomalyHub by remember { mutableStateOf(false) }
   var showExperienceHub by remember { mutableStateOf(false) }
   var showLndHub by remember { mutableStateOf(false) }
+  var showCareerHub by remember { mutableStateOf(false) }
+  var showEngagementHub by remember { mutableStateOf(false) }
+  var showRelationsHub by remember { mutableStateOf(false) }
+  var showDocumentsHub by remember { mutableStateOf(false) }
+  var showComplianceHub by remember { mutableStateOf(false) }
   var explainabilityEmployeeId by remember { mutableStateOf<String?>(null) }
   val snackbarHostState = remember { SnackbarHostState() }
 
@@ -132,14 +137,6 @@ fun PayrollAppShell(
     if (msg != null) {
       snackbarHostState.showSnackbar(msg)
       payrollViewModel.clearFeedback()
-    }
-  }
-
-  LaunchedEffect(state.loadErrors) {
-    if (state.loadErrors.isNotEmpty()) {
-      snackbarHostState.showSnackbar(
-        state.loadErrors.take(3).joinToString(separator = "\n"),
-      )
     }
   }
 
@@ -279,6 +276,36 @@ fun PayrollAppShell(
                     ) {
                       Text("Anggaran & L&D", color = NexColors.PrimaryDark, fontWeight = FontWeight.SemiBold)
                     }
+                    TextButton(
+                      onClick = { showCareerHub = true },
+                      modifier = Modifier.heightIn(min = 48.dp).testTag("pay_open_career_hub_btn"),
+                    ) {
+                      Text("Analitik Karier", color = NexColors.PrimaryDark, fontWeight = FontWeight.SemiBold)
+                    }
+                    TextButton(
+                      onClick = { showEngagementHub = true },
+                      modifier = Modifier.heightIn(min = 48.dp).testTag("pay_open_engagement_hub_btn"),
+                    ) {
+                      Text("Engagement", color = NexColors.PrimaryDark, fontWeight = FontWeight.SemiBold)
+                    }
+                    TextButton(
+                      onClick = { showRelationsHub = true },
+                      modifier = Modifier.heightIn(min = 48.dp).testTag("pay_open_relations_hub_btn"),
+                    ) {
+                      Text("Relasi & Kasus", color = NexColors.PrimaryDark, fontWeight = FontWeight.SemiBold)
+                    }
+                    TextButton(
+                      onClick = { showDocumentsHub = true },
+                      modifier = Modifier.heightIn(min = 48.dp).testTag("pay_open_documents_hub_btn"),
+                    ) {
+                      Text("Dokumen", color = NexColors.PrimaryDark, fontWeight = FontWeight.SemiBold)
+                    }
+                    TextButton(
+                      onClick = { showComplianceHub = true },
+                      modifier = Modifier.heightIn(min = 48.dp).testTag("pay_open_compliance_hub_btn"),
+                    ) {
+                      Text("Kepatuhan", color = NexColors.PrimaryDark, fontWeight = FontWeight.SemiBold)
+                    }
                   }
                 }
               }
@@ -304,8 +331,15 @@ fun PayrollAppShell(
     }
   }
   if (showRegulatoryHub) {
-    RegulatoryLiveHost(
-      authViewModel = authViewModel,
+    RegulatoryIntelligenceScreen(
+      context =
+        RegulatoryContext(
+          tenantId = state.context.tenantId,
+          companyName = state.context.companyName,
+          actorId = state.context.actorEmployeeId,
+          actorName = state.context.actorName,
+          role = state.context.activeRole,
+        ),
       onBack = { showRegulatoryHub = false },
     )
   }
@@ -324,16 +358,18 @@ fun PayrollAppShell(
     )
   }
   if (showWorkforceHub) {
-    WorkforceIntelligenceScreen(
-      context =
-        WorkforceContext(
+    IntelligenceHubHost(
+      actor =
+        com.example.feature.attendance.core.AttendanceActorContext(
+          authUserId = state.context.actorEmployeeId,
           tenantId = state.context.tenantId,
           companyName = state.context.companyName,
-          actorId = state.context.actorEmployeeId,
-          actorName = state.context.actorName,
           role = state.context.activeRole,
+          fullName = state.context.actorName,
+          employeeId = state.context.actorEmployeeId,
         ),
       initialTab = "biaya",
+      accessTokenProvider = authViewModel?.let { vm -> { vm.currentAccessToken() } },
       onBack = { showWorkforceHub = false },
     )
   }
@@ -424,6 +460,76 @@ fun PayrollAppShell(
       ),
       accessTokenProvider = authViewModel?.let { vm -> { vm.currentAccessToken() } },
       onBack = { showLndHub = false },
+    )
+  }
+  if (showCareerHub) {
+    com.example.feature.career.ui.CareerHubHost(
+      actor = AttendanceActorContext(
+        authUserId = state.context.actorEmployeeId,
+        tenantId = state.context.tenantId,
+        companyName = state.context.companyName,
+        role = state.context.activeRole,
+        fullName = state.context.actorName,
+        employeeId = state.context.actorEmployeeId,
+      ),
+      accessTokenProvider = authViewModel?.let { vm -> { vm.currentAccessToken() } },
+      onBack = { showCareerHub = false },
+    )
+  }
+  if (showEngagementHub) {
+    com.example.feature.engagement.ui.EngagementHubHost(
+      actor = AttendanceActorContext(
+        authUserId = state.context.actorEmployeeId,
+        tenantId = state.context.tenantId,
+        companyName = state.context.companyName,
+        role = state.context.activeRole,
+        fullName = state.context.actorName,
+        employeeId = state.context.actorEmployeeId,
+      ),
+      accessTokenProvider = authViewModel?.let { vm -> { vm.currentAccessToken() } },
+      onBack = { showEngagementHub = false },
+    )
+  }
+  if (showRelationsHub) {
+    com.example.feature.relations.ui.RelationsHubHost(
+      actor = AttendanceActorContext(
+        authUserId = state.context.actorEmployeeId,
+        tenantId = state.context.tenantId,
+        companyName = state.context.companyName,
+        role = state.context.activeRole,
+        fullName = state.context.actorName,
+        employeeId = state.context.actorEmployeeId,
+      ),
+      accessTokenProvider = authViewModel?.let { vm -> { vm.currentAccessToken() } },
+      onBack = { showRelationsHub = false },
+    )
+  }
+  if (showDocumentsHub) {
+    com.example.feature.documents.ui.DocumentsHubHost(
+      actor = AttendanceActorContext(
+        authUserId = state.context.actorEmployeeId,
+        tenantId = state.context.tenantId,
+        companyName = state.context.companyName,
+        role = state.context.activeRole,
+        fullName = state.context.actorName,
+        employeeId = state.context.actorEmployeeId,
+      ),
+      accessTokenProvider = authViewModel?.let { vm -> { vm.currentAccessToken() } },
+      onBack = { showDocumentsHub = false },
+    )
+  }
+  if (showComplianceHub) {
+    com.example.feature.compliance.ui.ComplianceHubHost(
+      actor = AttendanceActorContext(
+        authUserId = state.context.actorEmployeeId,
+        tenantId = state.context.tenantId,
+        companyName = state.context.companyName,
+        role = state.context.activeRole,
+        fullName = state.context.actorName,
+        employeeId = state.context.actorEmployeeId,
+      ),
+      accessTokenProvider = authViewModel?.let { vm -> { vm.currentAccessToken() } },
+      onBack = { showComplianceHub = false },
     )
   }
 }

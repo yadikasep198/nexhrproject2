@@ -56,9 +56,9 @@ import com.example.feature.employee.presentation.NexUiState
 import com.example.feature.employee.presentation.ProfileSubDestination
 import com.example.feature.profile.presentation.EmployeeProfileScreen
 import com.example.feature.profile.presentation.ProfileViewModel
-import com.example.feature.regulatory.presentation.RegulatoryLiveHost
-import com.example.feature.workforce.core.domain.WorkforceContext
-import com.example.feature.workforce.presentation.WorkforceIntelligenceScreen
+import com.example.feature.regulatory.core.domain.RegulatoryContext
+import com.example.feature.regulatory.presentation.RegulatoryIntelligenceScreen
+import com.example.feature.intelligence.ui.IntelligenceHubHost
 import com.example.feature.anomaly.core.domain.AnomalyContext
 import com.example.feature.anomaly.presentation.AnomalyHubScreen
 import com.example.feature.copilot.core.domain.CopilotContext
@@ -137,6 +137,11 @@ fun SupervisorAppShell(
   var showAnalyticsHub by remember { mutableStateOf(false) }
   var showPerformanceHub by remember { mutableStateOf(false) }
   var showLndHub by remember { mutableStateOf(false) }
+  var showCareerHub by remember { mutableStateOf(false) }
+  var showEngagementHub by remember { mutableStateOf(false) }
+  var showRelationsHub by remember { mutableStateOf(false) }
+  var showDocumentsHub by remember { mutableStateOf(false) }
+  var showComplianceHub by remember { mutableStateOf(false) }
   val snackbarHostState = remember { SnackbarHostState() }
 
   LaunchedEffect(state.feedbackMessage) {
@@ -394,6 +399,36 @@ fun SupervisorAppShell(
                         ) {
                           Text("Pelatihan & L&D", color = NexColors.PrimaryDark, fontWeight = FontWeight.SemiBold)
                         }
+                        TextButton(
+                          onClick = { showCareerHub = true },
+                          modifier = Modifier.heightIn(min = 48.dp).testTag("sup_open_career_hub_btn"),
+                        ) {
+                          Text("Karier & Suksesi", color = NexColors.PrimaryDark, fontWeight = FontWeight.SemiBold)
+                        }
+                        TextButton(
+                          onClick = { showEngagementHub = true },
+                          modifier = Modifier.heightIn(min = 48.dp).testTag("sup_open_engagement_hub_btn"),
+                        ) {
+                          Text("Engagement", color = NexColors.PrimaryDark, fontWeight = FontWeight.SemiBold)
+                        }
+                        TextButton(
+                          onClick = { showRelationsHub = true },
+                          modifier = Modifier.heightIn(min = 48.dp).testTag("sup_open_relations_hub_btn"),
+                        ) {
+                          Text("Relasi & Kasus", color = NexColors.PrimaryDark, fontWeight = FontWeight.SemiBold)
+                        }
+                        TextButton(
+                          onClick = { showDocumentsHub = true },
+                          modifier = Modifier.heightIn(min = 48.dp).testTag("sup_open_documents_hub_btn"),
+                        ) {
+                          Text("Dokumen", color = NexColors.PrimaryDark, fontWeight = FontWeight.SemiBold)
+                        }
+                        TextButton(
+                          onClick = { showComplianceHub = true },
+                          modifier = Modifier.heightIn(min = 48.dp).testTag("sup_open_compliance_hub_btn"),
+                        ) {
+                          Text("Kepatuhan", color = NexColors.PrimaryDark, fontWeight = FontWeight.SemiBold)
+                        }
                       }
                     }
                   }
@@ -420,24 +455,33 @@ fun SupervisorAppShell(
     }
   }
   if (showRegulatoryHub) {
-    RegulatoryLiveHost(
-      authViewModel = authViewModel,
-      onBack = { showRegulatoryHub = false },
-    )
-  }
-  if (showWorkforceHub) {
-    WorkforceIntelligenceScreen(
+    RegulatoryIntelligenceScreen(
       context =
-        WorkforceContext(
+        RegulatoryContext(
           tenantId = state.context.tenantId,
           companyName = state.context.companyName,
           actorId = state.context.supervisorEmployeeId,
           actorName = state.context.supervisorName,
           role = NexRole.SUPERVISOR,
           departmentId = state.context.departmentId,
-          departmentName = state.context.departmentName,
         ),
-      initialTab = "turnover",
+      onBack = { showRegulatoryHub = false },
+    )
+  }
+  if (showWorkforceHub) {
+    IntelligenceHubHost(
+      actor =
+        com.example.feature.attendance.core.AttendanceActorContext(
+          authUserId = state.context.supervisorEmployeeId,
+          tenantId = state.context.tenantId,
+          companyName = state.context.companyName,
+          role = NexRole.SUPERVISOR,
+          fullName = state.context.supervisorName,
+          employeeId = state.context.supervisorEmployeeId,
+          departmentId = state.context.departmentId,
+        ),
+      initialTab = "ringkasan",
+      accessTokenProvider = authViewModel?.let { vm -> { vm.currentAccessToken() } },
       onBack = { showWorkforceHub = false },
     )
   }
@@ -649,6 +693,91 @@ fun SupervisorAppShell(
         ),
       accessTokenProvider = authViewModel?.let { vm -> { vm.currentAccessToken() } },
       onBack = { showLndHub = false },
+    )
+  }
+  if (showCareerHub) {
+    com.example.feature.career.ui.CareerHubHost(
+      actor =
+        com.example.feature.attendance.core.AttendanceActorContext(
+          authUserId = state.context.supervisorEmployeeId,
+          tenantId = state.context.tenantId,
+          companyName = state.context.companyName,
+          role = NexRole.SUPERVISOR,
+          fullName = state.context.supervisorName,
+          employeeId = state.context.supervisorEmployeeId,
+          departmentId = state.context.departmentId,
+          branchId = state.context.branchId,
+        ),
+      accessTokenProvider = authViewModel?.let { vm -> { vm.currentAccessToken() } },
+      onBack = { showCareerHub = false },
+    )
+  }
+  if (showEngagementHub) {
+    com.example.feature.engagement.ui.EngagementHubHost(
+      actor =
+        com.example.feature.attendance.core.AttendanceActorContext(
+          authUserId = state.context.supervisorEmployeeId,
+          tenantId = state.context.tenantId,
+          companyName = state.context.companyName,
+          role = NexRole.SUPERVISOR,
+          fullName = state.context.supervisorName,
+          employeeId = state.context.supervisorEmployeeId,
+          departmentId = state.context.departmentId,
+          branchId = state.context.branchId,
+        ),
+      accessTokenProvider = authViewModel?.let { vm -> { vm.currentAccessToken() } },
+      onBack = { showEngagementHub = false },
+    )
+  }
+  if (showRelationsHub) {
+    com.example.feature.relations.ui.RelationsHubHost(
+      actor =
+        com.example.feature.attendance.core.AttendanceActorContext(
+          authUserId = state.context.supervisorEmployeeId,
+          tenantId = state.context.tenantId,
+          companyName = state.context.companyName,
+          role = NexRole.SUPERVISOR,
+          fullName = state.context.supervisorName,
+          employeeId = state.context.supervisorEmployeeId,
+          departmentId = state.context.departmentId,
+          branchId = state.context.branchId,
+        ),
+      accessTokenProvider = authViewModel?.let { vm -> { vm.currentAccessToken() } },
+      onBack = { showRelationsHub = false },
+    )
+  }
+  if (showDocumentsHub) {
+    com.example.feature.documents.ui.DocumentsHubHost(
+      actor =
+        com.example.feature.attendance.core.AttendanceActorContext(
+          authUserId = state.context.supervisorEmployeeId,
+          tenantId = state.context.tenantId,
+          companyName = state.context.companyName,
+          role = NexRole.SUPERVISOR,
+          fullName = state.context.supervisorName,
+          employeeId = state.context.supervisorEmployeeId,
+          departmentId = state.context.departmentId,
+          branchId = state.context.branchId,
+        ),
+      accessTokenProvider = authViewModel?.let { vm -> { vm.currentAccessToken() } },
+      onBack = { showDocumentsHub = false },
+    )
+  }
+  if (showComplianceHub) {
+    com.example.feature.compliance.ui.ComplianceHubHost(
+      actor =
+        com.example.feature.attendance.core.AttendanceActorContext(
+          authUserId = state.context.supervisorEmployeeId,
+          tenantId = state.context.tenantId,
+          companyName = state.context.companyName,
+          role = NexRole.SUPERVISOR,
+          fullName = state.context.supervisorName,
+          employeeId = state.context.supervisorEmployeeId,
+          departmentId = state.context.departmentId,
+          branchId = state.context.branchId,
+        ),
+      accessTokenProvider = authViewModel?.let { vm -> { vm.currentAccessToken() } },
+      onBack = { showComplianceHub = false },
     )
   }
 }

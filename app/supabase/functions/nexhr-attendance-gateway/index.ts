@@ -2669,6 +2669,1371 @@ Deno.serve(async (req: Request) => {
         if (error) return jsonResponse({ error: error.message }, 403, origin);
         return jsonResponse(data, 200, origin);
       }
+      case "career_bootstrap": {
+        const deptId = payload.department_id ? String(payload.department_id).trim() : null;
+        const divId = payload.division_id ? String(payload.division_id).trim() : null;
+        const branchId = payload.branch_id ? String(payload.branch_id).trim() : null;
+        const posId = payload.position_id ? String(payload.position_id).trim() : null;
+        const periodLabel = payload.period_label ? String(payload.period_label).trim() : null;
+        if ((deptId && !isUuid(deptId)) || (divId && !isUuid(divId)) ||
+            (branchId && !isUuid(branchId)) || (posId && !isUuid(posId))) {
+          return jsonResponse({ error: "Invalid UUID filter in career_bootstrap" }, 400, origin);
+        }
+        const hasFilters = Boolean(deptId || divId || branchId || posId || periodLabel);
+        const { data, error } = hasFilters
+          ? await supabase.rpc("rpc_career_bootstrap_filtered_v1", {
+              p_tenant_id: tenantId,
+              p_department_id: deptId,
+              p_division_id: divId,
+              p_branch_id: branchId,
+              p_position_id: posId,
+              p_period_label: periodLabel,
+            })
+          : await supabase.rpc("rpc_career_bootstrap_v1", {
+              p_tenant_id: tenantId,
+            });
+        if (error) return jsonResponse({ error: error.message }, 403, origin);
+        return jsonResponse(data, 200, origin);
+      }
+      case "career_upsert_settings": {
+        const delegatedId = payload.delegated_approver_user_id
+          ? String(payload.delegated_approver_user_id).trim()
+          : null;
+        if (delegatedId && !isUuid(delegatedId)) {
+          return jsonResponse({ error: "delegated_approver_user_id must be a valid UUID" }, 400, origin);
+        }
+        const maxNom = Math.trunc(Number(payload.max_concurrent_succession_nominations ?? 2));
+        if (!Number.isFinite(maxNom) || maxNom < 1 || maxNom > 10) {
+          return jsonResponse({ error: "max_concurrent_succession_nominations must be between 1 and 10" }, 400, origin);
+        }
+        const { data, error } = await supabase.rpc("rpc_career_upsert_settings_v1", {
+          p_tenant_id: tenantId,
+          p_allow_goal: Boolean(payload.allow_employee_career_goal ?? true),
+          p_allow_mobility_apply: Boolean(payload.allow_internal_mobility_apply ?? true),
+          p_require_hr_progression: Boolean(payload.require_hr_approval_for_progression ?? true),
+          p_require_hr_talent: Boolean(payload.require_hr_approval_for_talent_pool ?? true),
+          p_max_nominations: maxNom,
+          p_delegated_approver_user_id: delegatedId,
+        });
+        if (error) return jsonResponse({ error: error.message }, 403, origin);
+        return jsonResponse(data, 200, origin);
+      }
+      case "career_manage_path": {
+        const pathId = payload.path_id ? String(payload.path_id).trim() : null;
+        const deptId = payload.department_id ? String(payload.department_id).trim() : null;
+        const levelId = payload.job_level_id ? String(payload.job_level_id).trim() : null;
+        const srcPosId = payload.source_position_id ? String(payload.source_position_id).trim() : null;
+        const dstPosId = payload.target_position_id ? String(payload.target_position_id).trim() : null;
+        if ((pathId && !isUuid(pathId)) || (deptId && !isUuid(deptId)) || (levelId && !isUuid(levelId)) ||
+            (srcPosId && !isUuid(srcPosId)) || (dstPosId && !isUuid(dstPosId))) {
+          return jsonResponse({ error: "Invalid UUID in career_manage_path" }, 400, origin);
+        }
+        const minTenure = Math.max(0, Math.trunc(Number(payload.min_tenure_months ?? 12)));
+        if (!Number.isFinite(minTenure)) {
+          return jsonResponse({ error: "min_tenure_months must be finite" }, 400, origin);
+        }
+        const { data, error } = await supabase.rpc("rpc_career_manage_path_v1", {
+          p_tenant_id: tenantId,
+          p_operation: String(payload.operation ?? "").trim().toUpperCase(),
+          p_path_id: pathId,
+          p_path_code: payload.path_code ? String(payload.path_code).trim() : null,
+          p_title: String(payload.title ?? ""),
+          p_category: String(payload.category ?? "SPECIALIST").trim().toUpperCase(),
+          p_description: String(payload.description ?? ""),
+          p_department_id: deptId,
+          p_stage_title: String(payload.stage_title ?? ""),
+          p_job_level_id: levelId,
+          p_min_tenure_months: minTenure,
+          p_requirement_title: String(payload.requirement_title ?? ""),
+          p_requirement_type: String(payload.requirement_type ?? "COMPETENCY").trim().toUpperCase(),
+          p_source_position_id: srcPosId,
+          p_target_position_id: dstPosId,
+          p_change_summary: String(payload.change_summary ?? ""),
+        });
+        if (error) return jsonResponse({ error: error.message }, 400, origin);
+        return jsonResponse(data, 200, origin);
+      }
+      case "career_manage_progression": {
+        const progId = payload.progression_id ? String(payload.progression_id).trim() : null;
+        const empId = payload.employee_id ? String(payload.employee_id).trim() : null;
+        const pathId = payload.career_path_id ? String(payload.career_path_id).trim() : null;
+        const posId = payload.target_position_id ? String(payload.target_position_id).trim() : null;
+        if ((progId && !isUuid(progId)) || (empId && !isUuid(empId)) || (pathId && !isUuid(pathId)) || (posId && !isUuid(posId))) {
+          return jsonResponse({ error: "Invalid UUID in career_manage_progression" }, 400, origin);
+        }
+        const progressPct = Number(payload.progress_pct ?? 0);
+        const rating = Number(payload.assessor_rating ?? 0);
+        if (!Number.isFinite(progressPct) || !Number.isFinite(rating)) {
+          return jsonResponse({ error: "progress_pct and assessor_rating must be finite" }, 400, origin);
+        }
+        const { data, error } = await supabase.rpc("rpc_career_manage_progression_v1", {
+          p_tenant_id: tenantId,
+          p_operation: String(payload.operation ?? "").trim().toUpperCase(),
+          p_progression_id: progId,
+          p_employee_id: empId,
+          p_career_path_id: pathId,
+          p_target_position_id: posId,
+          p_career_goal: String(payload.career_goal ?? ""),
+          p_milestone_title: String(payload.milestone_title ?? ""),
+          p_progress_pct: Math.min(Math.max(progressPct, 0), 100),
+          p_assessor_rating: Math.min(Math.max(rating, 0), 100),
+          p_reason: String(payload.reason ?? ""),
+        });
+        if (error) return jsonResponse({ error: error.message }, 400, origin);
+        return jsonResponse(data, 200, origin);
+      }
+      case "career_evaluate_readiness": {
+        const assId = payload.assessment_id ? String(payload.assessment_id).trim() : null;
+        const empId = payload.employee_id ? String(payload.employee_id).trim() : null;
+        const posId = payload.target_position_id ? String(payload.target_position_id).trim() : null;
+        if ((assId && !isUuid(assId)) || (empId && !isUuid(empId)) || (posId && !isUuid(posId))) {
+          return jsonResponse({ error: "Invalid UUID in career_evaluate_readiness" }, 400, origin);
+        }
+        const expScore = Number(payload.experience_score ?? 75);
+        if (!Number.isFinite(expScore)) {
+          return jsonResponse({ error: "experience_score must be finite" }, 400, origin);
+        }
+        const { data, error } = await supabase.rpc("rpc_career_evaluate_promotion_readiness_v1", {
+          p_tenant_id: tenantId,
+          p_operation: String(payload.operation ?? "EVALUATE").trim().toUpperCase(),
+          p_assessment_id: assId,
+          p_employee_id: empId,
+          p_target_position_id: posId,
+          p_experience_score: Math.min(Math.max(expScore, 0), 100),
+          p_manager_note: String(payload.manager_note ?? ""),
+          p_hr_note: String(payload.hr_note ?? ""),
+        });
+        if (error) return jsonResponse({ error: error.message }, 400, origin);
+        return jsonResponse(data, 200, origin);
+      }
+      case "career_manage_mobility": {
+        const oppId = payload.opportunity_id ? String(payload.opportunity_id).trim() : null;
+        const appId = payload.application_id ? String(payload.application_id).trim() : null;
+        const deptId = payload.department_id ? String(payload.department_id).trim() : null;
+        const posId = payload.position_id ? String(payload.position_id).trim() : null;
+        const effDate = payload.effective_date ? String(payload.effective_date).trim() : null;
+        if ((oppId && !isUuid(oppId)) || (appId && !isUuid(appId)) ||
+            (deptId && !isUuid(deptId)) || (posId && !isUuid(posId)) ||
+            (effDate && !isIsoDate(effDate))) {
+          return jsonResponse({ error: "Invalid UUID or YYYY-MM-DD effective_date in career_manage_mobility" }, 400, origin);
+        }
+        const minTenure = Math.max(0, Math.trunc(Number(payload.min_tenure_months ?? 6)));
+        if (!Number.isFinite(minTenure)) {
+          return jsonResponse({ error: "min_tenure_months must be finite" }, 400, origin);
+        }
+        const { data, error } = await supabase.rpc("rpc_career_manage_mobility_v1", {
+          p_tenant_id: tenantId,
+          p_operation: String(payload.operation ?? "").trim().toUpperCase(),
+          p_opportunity_id: oppId,
+          p_application_id: appId,
+          p_title: String(payload.title ?? ""),
+          p_mobility_type: String(payload.mobility_type ?? "DEPARTMENT_TRANSFER").trim().toUpperCase(),
+          p_department_id: deptId,
+          p_position_id: posId,
+          p_min_tenure_months: minTenure,
+          p_cover_note: String(payload.cover_note ?? ""),
+          p_effective_date: effDate,
+          p_reason: String(payload.reason ?? ""),
+        });
+        if (error) return jsonResponse({ error: error.message }, 400, origin);
+        return jsonResponse(data, 200, origin);
+      }
+      case "career_manage_mobility_preferences": {
+        const deptId = payload.preferred_department_id ? String(payload.preferred_department_id).trim() : null;
+        const divId = payload.preferred_division_id ? String(payload.preferred_division_id).trim() : null;
+        const branchId = payload.preferred_branch_id ? String(payload.preferred_branch_id).trim() : null;
+        const posId = payload.preferred_position_id ? String(payload.preferred_position_id).trim() : null;
+        if ((deptId && !isUuid(deptId)) || (divId && !isUuid(divId)) ||
+            (branchId && !isUuid(branchId)) || (posId && !isUuid(posId))) {
+          return jsonResponse({ error: "Invalid UUID in career_manage_mobility_preferences" }, 400, origin);
+        }
+        const { data, error } = await supabase.rpc("rpc_career_manage_mobility_preferences_v1", {
+          p_tenant_id: tenantId,
+          p_preferred_department_id: deptId,
+          p_preferred_division_id: divId,
+          p_preferred_branch_id: branchId,
+          p_preferred_position_id: posId,
+          p_preferred_track: String(payload.preferred_track ?? "SPECIALIST").trim().toUpperCase(),
+          p_is_open_to_mobility: Boolean(payload.is_open_to_mobility ?? true),
+          p_career_notes: String(payload.career_notes ?? ""),
+        });
+        if (error) return jsonResponse({ error: error.message }, 400, origin);
+        return jsonResponse(data, 200, origin);
+      }
+      case "career_review_mobility": {
+        const appId = payload.application_id ? String(payload.application_id).trim() : null;
+        const effDate = payload.effective_date ? String(payload.effective_date).trim() : null;
+        if (!appId || !isUuid(appId) || (effDate && !isIsoDate(effDate))) {
+          return jsonResponse({ error: "Valid application_id UUID and optional YYYY-MM-DD effective_date required" }, 400, origin);
+        }
+        const hasScore = payload.screening_score !== undefined && payload.screening_score !== null && payload.screening_score !== "";
+        const score = hasScore ? Number(payload.screening_score) : null;
+        if (score !== null && (!Number.isFinite(score) || score < 0 || score > 100)) {
+          return jsonResponse({ error: "screening_score must be between 0 and 100" }, 400, origin);
+        }
+        const { data, error } = await supabase.rpc("rpc_career_review_mobility_v1", {
+          p_tenant_id: tenantId,
+          p_application_id: appId,
+          p_operation: String(payload.operation ?? "").trim().toUpperCase(),
+          p_screening_score: score,
+          p_conflict_verified_clear: Boolean(payload.conflict_verified_clear ?? true),
+          p_assessor_notes: String(payload.assessor_notes ?? ""),
+          p_effective_date: effDate,
+          p_reason: String(payload.reason ?? ""),
+        });
+        if (error) return jsonResponse({ error: error.message }, 403, origin);
+        return jsonResponse(data, 200, origin);
+      }
+      case "career_manage_talent_pool": {
+        const poolId = payload.pool_id ? String(payload.pool_id).trim() : null;
+        const memId = payload.member_id ? String(payload.member_id).trim() : null;
+        const empId = payload.employee_id ? String(payload.employee_id).trim() : null;
+        if ((poolId && !isUuid(poolId)) || (memId && !isUuid(memId)) || (empId && !isUuid(empId))) {
+          return jsonResponse({ error: "Invalid UUID in career_manage_talent_pool" }, 400, origin);
+        }
+        const potentialScore = Number(payload.potential_score ?? 0);
+        if (!Number.isFinite(potentialScore)) {
+          return jsonResponse({ error: "potential_score must be finite" }, 400, origin);
+        }
+        const { data, error } = await supabase.rpc("rpc_career_manage_talent_pool_v1", {
+          p_tenant_id: tenantId,
+          p_operation: String(payload.operation ?? "").trim().toUpperCase(),
+          p_pool_id: poolId,
+          p_member_id: memId,
+          p_employee_id: empId,
+          p_title: String(payload.title ?? ""),
+          p_category: String(payload.category ?? "HIGH_POTENTIAL").trim().toUpperCase(),
+          p_description: String(payload.description ?? ""),
+          p_potential_score: Math.min(Math.max(potentialScore, 0), 100),
+          p_reason: String(payload.reason ?? ""),
+        });
+        if (error) return jsonResponse({ error: error.message }, 403, origin);
+        return jsonResponse(data, 200, origin);
+      }
+      case "career_manage_critical_position": {
+        const cpId = payload.critical_position_id ? String(payload.critical_position_id).trim() : null;
+        const posId = payload.position_id ? String(payload.position_id).trim() : null;
+        if ((cpId && !isUuid(cpId)) || (posId && !isUuid(posId))) {
+          return jsonResponse({ error: "Invalid UUID in career_manage_critical_position" }, 400, origin);
+        }
+        const clampScore = (v: unknown, def: number): number => {
+          const n = Number(v ?? def);
+          return Number.isFinite(n) ? Math.min(Math.max(n, 0), 100) : def;
+        };
+        const { data, error } = await supabase.rpc("rpc_career_manage_critical_position_v1", {
+          p_tenant_id: tenantId,
+          p_operation: String(payload.operation ?? "UPSERT").trim().toUpperCase(),
+          p_critical_position_id: cpId,
+          p_position_id: posId,
+          p_impact_score: clampScore(payload.impact_score, 80),
+          p_dependency_score: clampScore(payload.dependency_score, 75),
+          p_scarcity_score: clampScore(payload.scarcity_score, 70),
+          p_vacancy_risk_score: clampScore(payload.vacancy_risk_score, 65),
+          p_rationale: String(payload.rationale ?? ""),
+        });
+        if (error) return jsonResponse({ error: error.message }, 403, origin);
+        return jsonResponse(data, 200, origin);
+      }
+      case "career_manage_succession": {
+        const planId = payload.plan_id ? String(payload.plan_id).trim() : null;
+        const posId = payload.position_id ? String(payload.position_id).trim() : null;
+        const candId = payload.candidate_id ? String(payload.candidate_id).trim() : null;
+        const candEmpId = payload.candidate_employee_id ? String(payload.candidate_employee_id).trim() : null;
+        if ((planId && !isUuid(planId)) || (posId && !isUuid(posId)) ||
+            (candId && !isUuid(candId)) || (candEmpId && !isUuid(candEmpId))) {
+          return jsonResponse({ error: "Invalid UUID in career_manage_succession" }, 400, origin);
+        }
+        const clampScore = (v: unknown, def: number): number => {
+          const n = Number(v ?? def);
+          return Number.isFinite(n) ? Math.min(Math.max(n, 0), 100) : def;
+        };
+        const { data, error } = await supabase.rpc("rpc_career_manage_succession_v1", {
+          p_tenant_id: tenantId,
+          p_operation: String(payload.operation ?? "").trim().toUpperCase(),
+          p_plan_id: planId,
+          p_position_id: posId,
+          p_candidate_id: candId,
+          p_candidate_employee_id: candEmpId,
+          p_title: String(payload.title ?? ""),
+          p_horizon_label: String(payload.horizon_label ?? "2026-2028"),
+          p_readiness_level_code: String(payload.readiness_level_code ?? "DEVELOPMENT_REQUIRED").trim().toUpperCase(),
+          p_perf_score: clampScore(payload.perf_score, 75),
+          p_comp_score: clampScore(payload.comp_score, 75),
+          p_exp_score: clampScore(payload.exp_score, 75),
+          p_leadership_score: clampScore(payload.leadership_score, 75),
+          p_action_type: String(payload.action_type ?? "COMPETENCY_DEVELOPMENT").trim().toUpperCase(),
+          p_action_title: String(payload.action_title ?? ""),
+          p_reason: String(payload.reason ?? ""),
+        });
+        if (error) return jsonResponse({ error: error.message }, 403, origin);
+        return jsonResponse(data, 200, origin);
+      }
+      case "engagement_bootstrap": {
+        const deptId = payload.department_id ? String(payload.department_id).trim() : null;
+        const divId = payload.division_id ? String(payload.division_id).trim() : null;
+        const branchId = payload.branch_id ? String(payload.branch_id).trim() : null;
+        const periodLabel = payload.period_label ? String(payload.period_label).trim() : null;
+        if ((deptId && !isUuid(deptId)) || (divId && !isUuid(divId)) || (branchId && !isUuid(branchId))) {
+          return jsonResponse({ error: "Invalid UUID filter in engagement_bootstrap" }, 400, origin);
+        }
+        const hasFilters = Boolean(deptId || divId || branchId || periodLabel);
+        const { data, error } = hasFilters
+          ? await supabase.rpc("rpc_engagement_bootstrap_filtered_v1", {
+              p_tenant_id: tenantId,
+              p_department_id: deptId,
+              p_division_id: divId,
+              p_branch_id: branchId,
+              p_period_label: periodLabel,
+            })
+          : await supabase.rpc("rpc_engagement_bootstrap_v1", {
+              p_tenant_id: tenantId,
+            });
+        if (error) return jsonResponse({ error: error.message }, 403, origin);
+        return jsonResponse(data, 200, origin);
+      }
+      case "engagement_upsert_settings": {
+        const clampInt = (v: unknown, def: number, min: number, max: number): number => {
+          const n = Math.round(Number(v ?? def));
+          return Number.isFinite(n) ? Math.min(Math.max(n, min), max) : def;
+        };
+        const clampPct = (v: unknown, def: number): number => {
+          const n = Number(v ?? def);
+          return Number.isFinite(n) ? Math.min(Math.max(n, 0), 100) : def;
+        };
+        const { data, error } = await supabase.rpc("rpc_engagement_upsert_settings_v1", {
+          p_tenant_id: tenantId,
+          p_min_aggregation_threshold: clampInt(payload.min_aggregation_threshold, 5, 3, 50),
+          p_allow_confidential_feedback: Boolean(payload.allow_confidential_feedback ?? true),
+          p_allow_anonymous_feedback: Boolean(payload.allow_anonymous_feedback ?? true),
+          p_allow_peer_recognition: Boolean(payload.allow_peer_recognition ?? true),
+          p_allow_manager_recognition: Boolean(payload.allow_manager_recognition ?? true),
+          p_allow_hr_recognition: Boolean(payload.allow_hr_recognition ?? true),
+          p_allow_pulse_rotation: Boolean(payload.allow_pulse_question_rotation ?? payload.allow_pulse_rotation ?? true),
+          p_engagement_risk_threshold: clampPct(payload.engagement_risk_threshold, 55),
+          p_enps_risk_threshold: clampInt(payload.enps_risk_threshold, -10, -100, 100),
+          p_participation_risk_threshold: clampPct(payload.participation_risk_threshold, 50),
+        });
+        if (error) return jsonResponse({ error: error.message }, 403, origin);
+        return jsonResponse(data, 200, origin);
+      }
+      case "engagement_manage_survey": {
+        const surveyId = payload.survey_id ? String(payload.survey_id).trim() : null;
+        const dimId = payload.dimension_id ? String(payload.dimension_id).trim() : null;
+        if ((surveyId && !isUuid(surveyId)) || (dimId && !isUuid(dimId))) {
+          return jsonResponse({ error: "Invalid UUID in engagement_manage_survey" }, 400, origin);
+        }
+        const optionsJson = Array.isArray(payload.options_json) ? payload.options_json : [];
+        const { data, error } = await supabase.rpc("rpc_engagement_manage_survey_v1", {
+          p_tenant_id: tenantId,
+          p_operation: String(payload.operation ?? "").trim().toUpperCase(),
+          p_survey_id: surveyId,
+          p_title: String(payload.title ?? ""),
+          p_description: String(payload.description ?? ""),
+          p_survey_type: String(payload.survey_type ?? "ENGAGEMENT").trim().toUpperCase(),
+          p_privacy_mode: String(payload.privacy_mode ?? "ANONYMOUS").trim().toUpperCase(),
+          p_pulse_frequency: String(payload.pulse_frequency ?? "NONE").trim().toUpperCase(),
+          p_rotation_enabled: Boolean(payload.rotation_enabled ?? false),
+          p_start_at: payload.start_at ? String(payload.start_at) : null,
+          p_end_at: payload.end_at ? String(payload.end_at) : null,
+          p_cycle_key: payload.cycle_key ? String(payload.cycle_key) : null,
+          p_question_text: String(payload.question_text ?? ""),
+          p_question_type: String(payload.question_type ?? "LIKERT_5").trim().toUpperCase(),
+          p_dimension_id: dimId,
+          p_is_required: Boolean(payload.is_required ?? true),
+          p_is_template: Boolean(payload.is_template ?? false),
+          p_rotation_pool_group: payload.rotation_pool_group ? String(payload.rotation_pool_group) : null,
+          p_options_json: optionsJson,
+        });
+        if (error) return jsonResponse({ error: error.message }, 403, origin);
+        return jsonResponse(data, 200, origin);
+      }
+      case "engagement_submit_survey": {
+        const surveyId = payload.survey_id ? String(payload.survey_id).trim() : null;
+        if (!surveyId || !isUuid(surveyId)) {
+          return jsonResponse({ error: "Invalid survey_id in engagement_submit_survey" }, 400, origin);
+        }
+        const answers = Array.isArray(payload.answers) ? payload.answers : [];
+        if (answers.length === 0) {
+          return jsonResponse({ error: "Jawaban survei tidak boleh kosong." }, 400, origin);
+        }
+        const { data, error } = await supabase.rpc("rpc_engagement_submit_survey_v1", {
+          p_tenant_id: tenantId,
+          p_survey_id: surveyId,
+          p_answers: answers,
+        });
+        if (error) return jsonResponse({ error: error.message }, 403, origin);
+        return jsonResponse(data, 200, origin);
+      }
+      case "engagement_manage_feedback": {
+        const feedbackId = payload.feedback_id ? String(payload.feedback_id).trim() : null;
+        if (feedbackId && !isUuid(feedbackId)) {
+          return jsonResponse({ error: "Invalid feedback_id in engagement_manage_feedback" }, 400, origin);
+        }
+        const { data, error } = await supabase.rpc("rpc_engagement_manage_feedback_v1", {
+          p_tenant_id: tenantId,
+          p_operation: String(payload.operation ?? "").trim().toUpperCase(),
+          p_feedback_id: feedbackId,
+          p_category: String(payload.category ?? "GENERAL").trim().toUpperCase(),
+          p_privacy_mode: String(payload.privacy_mode ?? "CONFIDENTIAL").trim().toUpperCase(),
+          p_title: String(payload.title ?? ""),
+          p_content: String(payload.content ?? ""),
+          p_internal_hr_notes: String(payload.internal_hr_notes ?? ""),
+          p_resolution_note: String(payload.resolution_note ?? ""),
+        });
+        if (error) return jsonResponse({ error: error.message }, 403, origin);
+        return jsonResponse(data, 200, origin);
+      }
+      case "engagement_manage_recognition": {
+        const recipientEmpId = payload.recipient_employee_id ? String(payload.recipient_employee_id).trim() : null;
+        const operation = String(payload.operation ?? "").trim().toUpperCase();
+        if (operation === "SEND" && (!recipientEmpId || !isUuid(recipientEmpId))) {
+          return jsonResponse({ error: "Invalid recipient_employee_id in engagement_manage_recognition" }, 400, origin);
+        }
+        if (recipientEmpId && !isUuid(recipientEmpId)) {
+          return jsonResponse({ error: "Invalid recipient_employee_id format" }, 400, origin);
+        }
+        const { data, error } = await supabase.rpc("rpc_engagement_manage_recognition_v1", {
+          p_tenant_id: tenantId,
+          p_operation: operation,
+          p_recipient_employee_id: recipientEmpId,
+          p_category_code: String(payload.category_code ?? "ACHIEVEMENT").trim().toUpperCase(),
+          p_source_type: String(payload.source_type ?? "PEER").trim().toUpperCase(),
+          p_visibility: String(payload.visibility ?? "PUBLIC").trim().toUpperCase(),
+          p_message: String(payload.message ?? ""),
+          p_category_name: String(payload.category_name ?? ""),
+        });
+        if (error) return jsonResponse({ error: error.message }, 403, origin);
+        return jsonResponse(data, 200, origin);
+      }
+      case "engagement_review_risk": {
+        const riskId = payload.risk_id ? String(payload.risk_id).trim() : null;
+        if (!riskId || !isUuid(riskId)) {
+          return jsonResponse({ error: "Invalid risk_id in engagement_review_risk" }, 400, origin);
+        }
+        const { data, error } = await supabase.rpc("rpc_engagement_review_risk_v1", {
+          p_tenant_id: tenantId,
+          p_risk_id: riskId,
+          p_operation: String(payload.operation ?? "").trim().toUpperCase(),
+          p_review_note: String(payload.review_note ?? ""),
+        });
+        if (error) return jsonResponse({ error: error.message }, 403, origin);
+        return jsonResponse(data, 200, origin);
+      }
+      case "er_bootstrap": {
+        const deptId = payload.department_id ? String(payload.department_id).trim() : null;
+        const branchId = payload.branch_id ? String(payload.branch_id).trim() : null;
+        const severity = payload.severity ? String(payload.severity).trim().toUpperCase() : null;
+        if ((deptId && !isUuid(deptId)) || (branchId && !isUuid(branchId))) {
+          return jsonResponse({ error: "Invalid UUID filter in er_bootstrap" }, 400, origin);
+        }
+        const hasFilters = Boolean(deptId || branchId || severity);
+        const { data, error } = hasFilters
+          ? await supabase.rpc("rpc_er_bootstrap_filtered_v1", {
+              p_tenant_id: tenantId,
+              p_department_id: deptId,
+              p_branch_id: branchId,
+              p_severity: severity,
+            })
+          : await supabase.rpc("rpc_er_bootstrap_v1", { p_tenant_id: tenantId });
+        if (error) return jsonResponse({ error: error.message }, 403, origin);
+        return jsonResponse(data, 200, origin);
+      }
+      case "er_upsert_settings": {
+        const clampInt = (v: unknown, def: number, min: number, max: number): number => {
+          const n = Math.round(Number(v ?? def));
+          return Number.isFinite(n) ? Math.min(Math.max(n, min), max) : def;
+        };
+        const { data, error } = await supabase.rpc("rpc_er_upsert_settings_v1", {
+          p_tenant_id: tenantId,
+          p_allow_identified: Boolean(payload.allow_identified_reporting ?? true),
+          p_allow_confidential: Boolean(payload.allow_confidential_reporting ?? true),
+          p_allow_anonymous: Boolean(payload.allow_anonymous_reporting ?? false),
+          p_min_aggregation_threshold: clampInt(payload.min_aggregation_threshold, 5, 3, 50),
+          p_signed_url_ttl_seconds: clampInt(payload.signed_url_ttl_seconds, 120, 30, 120),
+          p_default_sla_days: clampInt(payload.default_sla_days, 14, 1, 180),
+        });
+        if (error) return jsonResponse({ error: error.message }, 403, origin);
+        return jsonResponse(data, 200, origin);
+      }
+      case "er_submit_case": {
+        const subjectId = payload.subject_employee_id ? String(payload.subject_employee_id).trim() : null;
+        if (subjectId && !isUuid(subjectId)) {
+          return jsonResponse({ error: "Invalid subject_employee_id in er_submit_case" }, 400, origin);
+        }
+        const { data, error } = await supabase.rpc("rpc_er_submit_case_v1", {
+          p_tenant_id: tenantId,
+          p_title: String(payload.title ?? ""),
+          p_summary: String(payload.summary ?? ""),
+          p_category_code: String(payload.category_code ?? "OTHER").trim().toUpperCase(),
+          p_case_type: String(payload.case_type ?? "COMPLAINT").trim().toUpperCase(),
+          p_privacy_mode: String(payload.privacy_mode ?? "CONFIDENTIAL").trim().toUpperCase(),
+          p_severity: String(payload.severity ?? "MEDIUM").trim().toUpperCase(),
+          p_priority: String(payload.priority ?? "NORMAL").trim().toUpperCase(),
+          p_is_whistleblower: Boolean(payload.is_whistleblower ?? false),
+          p_retaliation_concern: Boolean(payload.retaliation_concern ?? false),
+          p_subject_employee_id: subjectId,
+        });
+        if (error) return jsonResponse({ error: error.message }, 403, origin);
+        return jsonResponse(data, 200, origin);
+      }
+      case "er_manage_case": {
+        const caseId = String(payload.case_id ?? "").trim();
+        const assigneeId = payload.assignee_user_id ? String(payload.assignee_user_id).trim() : null;
+        const regRefId = payload.regulatory_reference_id ? String(payload.regulatory_reference_id).trim() : null;
+        if (!isUuid(caseId) || (assigneeId && !isUuid(assigneeId)) || (regRefId && !isUuid(regRefId))) {
+          return jsonResponse({ error: "Invalid UUID in er_manage_case" }, 400, origin);
+        }
+        const { data, error } = await supabase.rpc("rpc_er_manage_case_v1", {
+          p_tenant_id: tenantId,
+          p_case_id: caseId,
+          p_operation: String(payload.operation ?? "").trim().toUpperCase(),
+          p_target_status: payload.target_status ? String(payload.target_status).trim().toUpperCase() : null,
+          p_assignee_user_id: assigneeId,
+          p_assignment_role: String(payload.assignment_role ?? "INVESTIGATOR").trim().toUpperCase(),
+          p_conflict_declared: Boolean(payload.conflict_declared ?? false),
+          p_conflict_note: String(payload.conflict_note ?? ""),
+          p_decision_summary: String(payload.decision_summary ?? ""),
+          p_resolution_feedback: String(payload.resolution_feedback ?? ""),
+          p_regulatory_reference_id: regRefId,
+          p_policy_source_type: String(payload.policy_source_type ?? "COMPANY_REGULATION").trim().toUpperCase(),
+          p_reference_title: String(payload.reference_title ?? ""),
+          p_clause_note: String(payload.clause_note ?? ""),
+          p_source_url: String(payload.source_url ?? ""),
+        });
+        if (error) return jsonResponse({ error: error.message }, 403, origin);
+        return jsonResponse(data, 200, origin);
+      }
+      case "er_manage_investigation": {
+        const caseId = String(payload.case_id ?? "").trim();
+        const invId = payload.investigation_id ? String(payload.investigation_id).trim() : null;
+        const findingId = payload.finding_id ? String(payload.finding_id).trim() : null;
+        if (!isUuid(caseId) || (invId && !isUuid(invId)) || (findingId && !isUuid(findingId))) {
+          return jsonResponse({ error: "Invalid UUID in er_manage_investigation" }, 400, origin);
+        }
+        const { data, error } = await supabase.rpc("rpc_er_manage_investigation_v1", {
+          p_tenant_id: tenantId,
+          p_operation: String(payload.operation ?? "").trim().toUpperCase(),
+          p_case_id: caseId,
+          p_investigation_id: invId,
+          p_finding_id: findingId,
+          p_scope: String(payload.scope ?? ""),
+          p_allegation_summary: String(payload.allegation_summary ?? ""),
+          p_task_title: String(payload.task_title ?? ""),
+          p_interviewee_role: String(payload.interviewee_role ?? "WITNESS").trim().toUpperCase(),
+          p_interviewee_label: String(payload.interviewee_label ?? ""),
+          p_statement_summary: String(payload.statement_summary ?? ""),
+          p_finding_summary: String(payload.finding_summary ?? ""),
+          p_determination_status: String(payload.determination_status ?? "UNVERIFIED").trim().toUpperCase(),
+          p_revision_reason: String(payload.revision_reason ?? ""),
+        });
+        if (error) return jsonResponse({ error: error.message }, 403, origin);
+        return jsonResponse(data, 200, origin);
+      }
+      case "er_evidence_upload_url": {
+        const caseId = String(payload.case_id ?? "").trim();
+        const invId = payload.investigation_id ? String(payload.investigation_id).trim() : null;
+        if (!isUuid(caseId) || (invId && !isUuid(invId))) {
+          return jsonResponse({ error: "Invalid UUID in er_evidence_upload_url" }, 400, origin);
+        }
+        const allowedMimes = new Set([
+          "application/pdf", "image/png", "image/jpeg", "image/webp",
+          "text/plain", "application/msword",
+          "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+          "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+          "audio/mpeg", "audio/mp4", "audio/wav",
+        ]);
+        const mimeType = String(payload.mime_type ?? "").trim().toLowerCase();
+        const sizeBytes = Math.round(Number(payload.file_size_bytes ?? 0));
+        if (!allowedMimes.has(mimeType)) {
+          return jsonResponse({ error: "Tipe file bukti tidak diizinkan." }, 400, origin);
+        }
+        if (!Number.isFinite(sizeBytes) || sizeBytes <= 0 || sizeBytes > 10485760) {
+          return jsonResponse({ error: "Ukuran file bukti harus antara 1 byte hingga 10 MB." }, 400, origin);
+        }
+        const rawName = String(payload.original_filename ?? "evidence.pdf").trim();
+        const safeExt = rawName.includes(".") ? rawName.split(".").pop()!.replace(/[^a-zA-Z0-9]/g, "").slice(0, 8) : "bin";
+        const objectPath = `${tenantId}/${caseId}/${crypto.randomUUID()}.${safeExt || "bin"}`;
+        const { data, error } = await supabase.rpc("rpc_er_register_evidence_v1", {
+          p_tenant_id: tenantId,
+          p_case_id: caseId,
+          p_investigation_id: invId,
+          p_object_path: objectPath,
+          p_original_filename: rawName.replace(/[^a-zA-Z0-9._ -]/g, "_").slice(0, 120),
+          p_description: String(payload.description ?? ""),
+          p_category: String(payload.category ?? "SUPPORTING").trim().toUpperCase(),
+          p_mime_type: mimeType,
+          p_file_size_bytes: sizeBytes,
+        });
+        if (error) return jsonResponse({ error: error.message }, 403, origin);
+        const signed = await supabase.storage.from("er-case-evidence").createSignedUploadUrl(objectPath);
+        if (signed.error || !signed.data?.signedUrl) {
+          return jsonResponse({ error: signed.error?.message ?? "Gagal membuat signed upload URL bukti." }, 502, origin);
+        }
+        return jsonResponse({
+          ...(data ?? {}),
+          bucket_id: "er-case-evidence",
+          signed_upload_url: signed.data.signedUrl,
+          signed_upload_token: signed.data.token ?? null,
+          ttl_seconds: 120,
+        }, 200, origin);
+      }
+      case "er_evidence_download_url": {
+        const evidenceId = String(payload.evidence_id ?? "").trim();
+        if (!isUuid(evidenceId)) {
+          return jsonResponse({ error: "Invalid evidence_id in er_evidence_download_url" }, 400, origin);
+        }
+        const { data, error } = await supabase.rpc("rpc_er_log_evidence_access_v1", {
+          p_tenant_id: tenantId,
+          p_evidence_id: evidenceId,
+          p_access_type: "SIGNED_DOWNLOAD_URL",
+        });
+        if (error) return jsonResponse({ error: error.message }, 403, origin);
+        const obj = (data ?? {}) as Record<string, unknown>;
+        const objectPath = String(obj.object_path ?? "");
+        const bucket = String(obj.bucket_id ?? "er-case-evidence");
+        if (!objectPath) return jsonResponse({ error: "Path bukti tidak ditemukan." }, 404, origin);
+        const signed = await supabase.storage.from(bucket).createSignedUrl(objectPath, 120);
+        if (signed.error || !signed.data?.signedUrl) {
+          return jsonResponse({ error: signed.error?.message ?? "Gagal membuat signed download URL bukti." }, 502, origin);
+        }
+        return jsonResponse({
+          evidence_id: evidenceId,
+          signed_download_url: signed.data.signedUrl,
+          ttl_seconds: 120,
+        }, 200, origin);
+      }
+      case "er_manage_mediation": {
+        const caseId = String(payload.case_id ?? "").trim();
+        const sessionId = payload.session_id ? String(payload.session_id).trim() : null;
+        if (!isUuid(caseId) || (sessionId && !isUuid(sessionId))) {
+          return jsonResponse({ error: "Invalid UUID in er_manage_mediation" }, 400, origin);
+        }
+        const { data, error } = await supabase.rpc("rpc_er_manage_mediation_v1", {
+          p_tenant_id: tenantId,
+          p_operation: String(payload.operation ?? "").trim().toUpperCase(),
+          p_case_id: caseId,
+          p_session_id: sessionId,
+          p_scheduled_at: payload.scheduled_at ? String(payload.scheduled_at) : new Date().toISOString(),
+          p_status: String(payload.status ?? "SCHEDULED").trim().toUpperCase(),
+          p_notes: String(payload.notes ?? ""),
+          p_agreement_summary: String(payload.agreement_summary ?? ""),
+        });
+        if (error) return jsonResponse({ error: error.message }, 403, origin);
+        return jsonResponse(data, 200, origin);
+      }
+      case "er_manage_disciplinary": {
+        const caseId = String(payload.case_id ?? "").trim();
+        const discId = payload.disciplinary_case_id ? String(payload.disciplinary_case_id).trim() : null;
+        const empId = payload.employee_id ? String(payload.employee_id).trim() : null;
+        if (!isUuid(caseId) || (discId && !isUuid(discId)) || (empId && !isUuid(empId))) {
+          return jsonResponse({ error: "Invalid UUID in er_manage_disciplinary" }, 400, origin);
+        }
+        const { data, error } = await supabase.rpc("rpc_er_manage_disciplinary_v1", {
+          p_tenant_id: tenantId,
+          p_operation: String(payload.operation ?? "").trim().toUpperCase(),
+          p_case_id: caseId,
+          p_disciplinary_case_id: discId,
+          p_employee_id: empId,
+          p_allegation_summary: String(payload.allegation_summary ?? ""),
+          p_policy_reference_text: String(payload.policy_reference_text ?? ""),
+          p_finding_summary: String(payload.finding_summary ?? ""),
+          p_recommendation_summary: String(payload.recommendation_summary ?? ""),
+          p_decision_type: String(payload.decision_type ?? "NO_ACTION").trim().toUpperCase(),
+          p_decision_summary: String(payload.decision_summary ?? ""),
+        });
+        if (error) return jsonResponse({ error: error.message }, 403, origin);
+        return jsonResponse(data, 200, origin);
+      }
+      case "er_manage_capa": {
+        const caseId = payload.case_id ? String(payload.case_id).trim() : null;
+        const actionId = payload.action_id ? String(payload.action_id).trim() : null;
+        const ownerEmpId = payload.owner_employee_id ? String(payload.owner_employee_id).trim() : null;
+        if ((caseId && !isUuid(caseId)) || (actionId && !isUuid(actionId)) || (ownerEmpId && !isUuid(ownerEmpId))) {
+          return jsonResponse({ error: "Invalid UUID in er_manage_capa" }, 400, origin);
+        }
+        const { data, error } = await supabase.rpc("rpc_er_manage_capa_v1", {
+          p_tenant_id: tenantId,
+          p_operation: String(payload.operation ?? "").trim().toUpperCase(),
+          p_action_kind: String(payload.action_kind ?? "CORRECTIVE").trim().toUpperCase(),
+          p_case_id: caseId,
+          p_action_id: actionId,
+          p_title: String(payload.title ?? ""),
+          p_description: String(payload.description ?? ""),
+          p_owner_employee_id: ownerEmpId,
+          p_due_date: payload.due_date ? String(payload.due_date) : null,
+          p_status: String(payload.status ?? "OPEN").trim().toUpperCase(),
+          p_effectiveness_note: String(payload.effectiveness_note ?? ""),
+        });
+        if (error) return jsonResponse({ error: error.message }, 403, origin);
+        return jsonResponse(data, 200, origin);
+      }
+      case "er_post_message": {
+        const caseId = String(payload.case_id ?? "").trim();
+        if (!isUuid(caseId)) {
+          return jsonResponse({ error: "Invalid case_id in er_post_message" }, 400, origin);
+        }
+        const { data, error } = await supabase.rpc("rpc_er_post_message_v1", {
+          p_tenant_id: tenantId,
+          p_case_id: caseId,
+          p_message_body: String(payload.message_body ?? ""),
+          p_is_confidential_internal: Boolean(payload.is_confidential_internal ?? false),
+        });
+        if (error) return jsonResponse({ error: error.message }, 403, origin);
+        return jsonResponse(data, 200, origin);
+      }
+      case "doc_bootstrap": {
+        const { data, error } = await supabase.rpc("rpc_doc_bootstrap_v1", {
+          p_tenant_id: tenantId,
+          p_search: String(payload.search ?? ""),
+          p_status_filter: String(payload.status_filter ?? ""),
+        });
+        if (error) return jsonResponse({ error: error.message }, 403, origin);
+        return jsonResponse(data, 200, origin);
+      }
+      case "doc_upsert_settings": {
+        const rawDays = Array.isArray(payload.default_reminder_days)
+          ? payload.default_reminder_days.map((v: unknown) => Number(v)).filter((n: number) => Number.isFinite(n) && n >= 0 && n <= 365)
+          : [90, 60, 30, 14, 7, 0];
+        const { data, error } = await supabase.rpc("rpc_doc_upsert_settings_v1", {
+          p_tenant_id: tenantId,
+          p_max_file_size_bytes: Math.min(Math.max(Number(payload.max_file_size_bytes ?? 10485760), 1024), 10485760),
+          p_signed_url_ttl_seconds: Math.min(Math.max(Number(payload.signed_url_ttl_seconds ?? 120), 30), 120),
+          p_default_reminder_days: rawDays,
+          p_legal_review_required_for_pkwt: Boolean(payload.legal_review_required_for_pkwt ?? false),
+          p_signature_provider_code: String(payload.signature_provider_code ?? "NOT_CONFIGURED"),
+          p_pkwt_max_months_advisory: Math.min(Math.max(Number(payload.pkwt_max_months_advisory ?? 60), 1), 120),
+        });
+        if (error) return jsonResponse({ error: error.message }, 403, origin);
+        return jsonResponse(data, 200, origin);
+      }
+      case "doc_manage_category": {
+        const { data, error } = await supabase.rpc("rpc_doc_manage_category_v1", {
+          p_tenant_id: tenantId,
+          p_code: String(payload.code ?? ""),
+          p_name: String(payload.name ?? ""),
+          p_is_sensitive: Boolean(payload.is_sensitive ?? true),
+          p_requires_expiry: Boolean(payload.requires_expiry ?? false),
+          p_default_reminder_days: Number(payload.default_reminder_days ?? 30),
+          p_is_mandatory_default: Boolean(payload.is_mandatory_default ?? false),
+          p_description: String(payload.description ?? ""),
+        });
+        if (error) return jsonResponse({ error: error.message }, 403, origin);
+        return jsonResponse(data, 200, origin);
+      }
+      case "doc_upload_url": {
+        const allowedMimes = new Set([
+          "application/pdf", "image/png", "image/jpeg", "image/webp",
+          "application/msword",
+          "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+          "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+          "text/plain",
+        ]);
+        const mimeType = String(payload.mime_type ?? "").trim().toLowerCase();
+        const sizeBytes = Number(payload.file_size_bytes ?? 0);
+        const rawName = String(payload.original_filename ?? "").trim().replace(/[^a-zA-Z0-9._-]/g, "_");
+        if (!allowedMimes.has(mimeType)) {
+          return jsonResponse({ error: `Unsupported MIME type: ${mimeType}` }, 400, origin);
+        }
+        if (!Number.isFinite(sizeBytes) || sizeBytes <= 0 || sizeBytes > 10485760) {
+          return jsonResponse({ error: "Document size must be between 1 byte and 10 MB" }, 400, origin);
+        }
+        if (rawName.length < 3 || rawName.includes("..")) {
+          return jsonResponse({ error: "Invalid filename" }, 400, origin);
+        }
+        const docId = payload.document_id ? String(payload.document_id).trim() : null;
+        const ownerEmpId = payload.owner_employee_id ? String(payload.owner_employee_id).trim() : null;
+        const catId = payload.category_id ? String(payload.category_id).trim() : null;
+        if ((docId && !isUuid(docId)) || (ownerEmpId && !isUuid(ownerEmpId)) || (catId && !isUuid(catId))) {
+          return jsonResponse({ error: "Invalid UUID in doc_upload_url" }, 400, origin);
+        }
+        const safeFolder = ownerEmpId ?? "shared";
+        const objectPath = `${tenantId}/${safeFolder}/${crypto.randomUUID()}_${rawName}`;
+        const { data: regData, error: regErr } = await supabase.rpc("rpc_doc_register_document_v1", {
+          p_tenant_id: tenantId,
+          p_document_id: docId,
+          p_owner_employee_id: ownerEmpId,
+          p_category_id: catId,
+          p_title: String(payload.title ?? rawName),
+          p_description: String(payload.description ?? ""),
+          p_document_number: String(payload.document_number ?? ""),
+          p_tags: Array.isArray(payload.tags) ? payload.tags.map((t: unknown) => String(t).trim()).filter(Boolean) : [],
+          p_issued_date: payload.issued_date ? String(payload.issued_date) : null,
+          p_expiry_date: payload.expiry_date ? String(payload.expiry_date) : null,
+          p_storage_path: objectPath,
+          p_original_filename: rawName,
+          p_mime_type: mimeType,
+          p_file_size_bytes: sizeBytes,
+          p_sha256_checksum: String(payload.sha256_checksum ?? ""),
+          p_change_reason: String(payload.change_reason ?? ""),
+        });
+        if (regErr) return jsonResponse({ error: regErr.message }, 403, origin);
+        const { data: uploadData, error: uploadErr } = await supabase.storage
+          .from("employee-documents-private")
+          .createSignedUploadUrl(objectPath);
+        if (uploadErr) return jsonResponse({ error: uploadErr.message }, 500, origin);
+        return jsonResponse({
+          document_id: regData?.document_id ?? "",
+          version_id: regData?.version_id ?? "",
+          version_number: regData?.version_number ?? 1,
+          signed_upload_url: uploadData?.signedUrl ?? "",
+          ttl_seconds: 120,
+        }, 200, origin);
+      }
+      case "doc_download_url": {
+        const entityType = String(payload.entity_type ?? "DOCUMENT").trim().toUpperCase();
+        const entityId = String(payload.entity_id ?? "").trim();
+        if (!isUuid(entityId)) {
+          return jsonResponse({ error: "Invalid entity_id in doc_download_url" }, 400, origin);
+        }
+        const { data: logData, error: logErr } = await supabase.rpc("rpc_doc_log_access_v1", {
+          p_tenant_id: tenantId,
+          p_entity_type: entityType,
+          p_entity_id: entityId,
+          p_action: "SIGNED_DOWNLOAD_REQUESTED",
+        });
+        if (logErr) return jsonResponse({ error: logErr.message }, 403, origin);
+        const path = String(logData?.storage_path ?? "").trim();
+        if (!path) return jsonResponse({ error: "No private storage path linked" }, 404, origin);
+        const { data: signedData, error: signedErr } = await supabase.storage
+          .from("employee-documents-private")
+          .createSignedUrl(path, 120);
+        if (signedErr) return jsonResponse({ error: signedErr.message }, 500, origin);
+        return jsonResponse({
+          entity_id: entityId,
+          signed_download_url: signedData?.signedUrl ?? "",
+          ttl_seconds: 120,
+        }, 200, origin);
+      }
+      case "doc_verify": {
+        const docId = String(payload.document_id ?? "").trim();
+        if (!isUuid(docId)) return jsonResponse({ error: "Invalid document_id in doc_verify" }, 400, origin);
+        const { data, error } = await supabase.rpc("rpc_doc_verify_document_v1", {
+          p_tenant_id: tenantId,
+          p_document_id: docId,
+          p_decision: String(payload.decision ?? ""),
+          p_notes: String(payload.notes ?? ""),
+        });
+        if (error) return jsonResponse({ error: error.message }, 403, origin);
+        return jsonResponse(data, 200, origin);
+      }
+      case "doc_retention_action": {
+        const docId = String(payload.document_id ?? "").trim();
+        if (!isUuid(docId)) return jsonResponse({ error: "Invalid document_id in doc_retention_action" }, 400, origin);
+        const { data, error } = await supabase.rpc("rpc_doc_set_legal_hold_or_archive_v1", {
+          p_tenant_id: tenantId,
+          p_document_id: docId,
+          p_action: String(payload.action_type ?? ""),
+          p_reason: String(payload.reason ?? ""),
+        });
+        if (error) return jsonResponse({ error: error.message }, 403, origin);
+        return jsonResponse(data, 200, origin);
+      }
+      case "doc_process_reminders": {
+        const { data, error } = await supabase.rpc("rpc_doc_process_expiration_reminders_v1", {
+          p_tenant_id: tenantId,
+        });
+        if (error) return jsonResponse({ error: error.message }, 403, origin);
+        return jsonResponse(data, 200, origin);
+      }
+      case "contract_upsert": {
+        const empId = String(payload.employee_id ?? "").trim();
+        const contractId = payload.contract_id ? String(payload.contract_id).trim() : null;
+        const refId = payload.regulatory_reference_id ? String(payload.regulatory_reference_id).trim() : null;
+        const relDocId = payload.related_document_id ? String(payload.related_document_id).trim() : null;
+        if (!isUuid(empId) || (contractId && !isUuid(contractId)) || (refId && !isUuid(refId)) || (relDocId && !isUuid(relDocId))) {
+          return jsonResponse({ error: "Invalid UUID in contract_upsert" }, 400, origin);
+        }
+        const { data, error } = await supabase.rpc("rpc_contract_upsert_v1", {
+          p_tenant_id: tenantId,
+          p_contract_id: contractId,
+          p_employee_id: empId,
+          p_contract_number: String(payload.contract_number ?? ""),
+          p_category: String(payload.category ?? "PKWT"),
+          p_start_date: String(payload.start_date ?? ""),
+          p_end_date: payload.end_date ? String(payload.end_date) : null,
+          p_position_title: String(payload.position_title ?? ""),
+          p_location_label: String(payload.location_label ?? ""),
+          p_terms_summary: String(payload.terms_summary ?? ""),
+          p_duration_months: payload.duration_months ? Number(payload.duration_months) : null,
+          p_probation_end_date: payload.probation_end_date ? String(payload.probation_end_date) : null,
+          p_pkwt_sequence_no: Number(payload.pkwt_sequence_no ?? 1),
+          p_regulatory_reference_id: refId,
+          p_legal_review_required: Boolean(payload.legal_review_required ?? false),
+          p_related_document_id: relDocId,
+        });
+        if (error) return jsonResponse({ error: error.message }, 403, origin);
+        return jsonResponse(data, 200, origin);
+      }
+      case "contract_transition": {
+        const contractId = String(payload.contract_id ?? "").trim();
+        if (!isUuid(contractId)) return jsonResponse({ error: "Invalid contract_id in contract_transition" }, 400, origin);
+        const { data, error } = await supabase.rpc("rpc_contract_transition_and_approve_v1", {
+          p_tenant_id: tenantId,
+          p_contract_id: contractId,
+          p_target_status: String(payload.target_status ?? ""),
+          p_decision: String(payload.decision ?? "SUBMITTED"),
+          p_step_role: String(payload.step_role ?? "HR_REVIEW"),
+          p_notes: String(payload.notes ?? ""),
+        });
+        if (error) return jsonResponse({ error: error.message }, 403, origin);
+        return jsonResponse(data, 200, origin);
+      }
+      case "contract_amendment": {
+        const contractId = String(payload.contract_id ?? "").trim();
+        if (!isUuid(contractId)) return jsonResponse({ error: "Invalid contract_id in contract_amendment" }, 400, origin);
+        const { data, error } = await supabase.rpc("rpc_contract_create_amendment_v1", {
+          p_tenant_id: tenantId,
+          p_contract_id: contractId,
+          p_amendment_number: String(payload.amendment_number ?? ""),
+          p_reason: String(payload.reason ?? ""),
+          p_changed_clause: String(payload.changed_clause ?? ""),
+          p_previous_value: String(payload.previous_value ?? ""),
+          p_new_value: String(payload.new_value ?? ""),
+          p_effective_date: String(payload.effective_date ?? ""),
+        });
+        if (error) return jsonResponse({ error: error.message }, 403, origin);
+        return jsonResponse(data, 200, origin);
+      }
+      case "contract_request_signature": {
+        const contractId = String(payload.contract_id ?? "").trim();
+        if (!isUuid(contractId)) return jsonResponse({ error: "Invalid contract_id in contract_request_signature" }, 400, origin);
+        const { data, error } = await supabase.rpc("rpc_contract_request_signature_v1", {
+          p_tenant_id: tenantId,
+          p_contract_id: contractId,
+          p_signatory_name: String(payload.signatory_name ?? ""),
+          p_signatory_role: String(payload.signatory_role ?? "EMPLOYEE"),
+          p_provider_code: String(payload.provider_code ?? "NOT_CONFIGURED"),
+        });
+        if (error) return jsonResponse({ error: error.message }, 403, origin);
+        return jsonResponse(data, 200, origin);
+      }
+      case "contract_renewal": {
+        const contractId = String(payload.original_contract_id ?? "").trim();
+        if (!isUuid(contractId)) return jsonResponse({ error: "Invalid original_contract_id in contract_renewal" }, 400, origin);
+        const { data, error } = await supabase.rpc("rpc_contract_record_renewal_v1", {
+          p_tenant_id: tenantId,
+          p_original_contract_id: contractId,
+          p_recommendation: String(payload.recommendation ?? "PENDING_REVIEW"),
+          p_hr_note: String(payload.hr_note ?? ""),
+        });
+        if (error) return jsonResponse({ error: error.message }, 403, origin);
+        return jsonResponse(data, 200, origin);
+      }
+      case "doc_generate_from_template": {
+        const tplId = String(payload.template_id ?? "").trim();
+        const empId = String(payload.employee_id ?? "").trim();
+        if (!isUuid(tplId) || !isUuid(empId)) {
+          return jsonResponse({ error: "Invalid UUID in doc_generate_from_template" }, 400, origin);
+        }
+        const { data, error } = await supabase.rpc("rpc_doc_generate_from_template_v1", {
+          p_tenant_id: tenantId,
+          p_template_id: tplId,
+          p_employee_id: empId,
+          p_document_number: String(payload.document_number ?? ""),
+          p_effective_date: payload.effective_date ? String(payload.effective_date) : null,
+          p_signatory_name: String(payload.signatory_name ?? ""),
+        });
+        if (error) return jsonResponse({ error: error.message }, 403, origin);
+        return jsonResponse(data, 200, origin);
+      }
+      case "cmp_bootstrap": {
+        const { data, error } = await supabase.rpc("rpc_cmp_bootstrap_v1", {
+          p_tenant_id: tenantId,
+          p_search: String(payload.search ?? ""),
+          p_status_filter: String(payload.status_filter ?? ""),
+        });
+        if (error) return jsonResponse({ error: error.message }, 403, origin);
+        return jsonResponse(data, 200, origin);
+      }
+      case "cmp_upsert_settings": {
+        const rawDays = Array.isArray(payload.default_reminder_days)
+          ? payload.default_reminder_days.map((v: unknown) => Number(v)).filter((n: number) => Number.isFinite(n) && n >= 0 && n <= 180)
+          : [60, 30, 14, 7, 0];
+        const { data, error } = await supabase.rpc("rpc_cmp_upsert_settings_v1", {
+          p_tenant_id: tenantId,
+          p_default_reminder_days: rawDays,
+          p_auto_escalate_overdue: Boolean(payload.auto_escalate_overdue ?? true),
+          p_max_evidence_size_bytes: Math.min(Math.max(Number(payload.max_evidence_size_bytes ?? 10485760), 1024), 10485760),
+          p_signed_url_ttl_seconds: Math.min(Math.max(Number(payload.signed_url_ttl_seconds ?? 120), 30), 120),
+        });
+        if (error) return jsonResponse({ error: error.message }, 403, origin);
+        return jsonResponse(data, 200, origin);
+      }
+      case "cmp_upsert_obligation": {
+        const obId = payload.obligation_id ? String(payload.obligation_id).trim() : null;
+        const regObId = payload.regulatory_obligation_id ? String(payload.regulatory_obligation_id).trim() : null;
+        const regSrcId = payload.regulatory_source_id ? String(payload.regulatory_source_id).trim() : null;
+        const deptId = payload.department_id ? String(payload.department_id).trim() : null;
+        const branchId = payload.branch_id ? String(payload.branch_id).trim() : null;
+        const empId = payload.assigned_employee_id ? String(payload.assigned_employee_id).trim() : null;
+        if ((obId && !isUuid(obId)) || (regObId && !isUuid(regObId)) || (regSrcId && !isUuid(regSrcId)) ||
+            (deptId && !isUuid(deptId)) || (branchId && !isUuid(branchId)) || (empId && !isUuid(empId))) {
+          return jsonResponse({ error: "Invalid UUID in cmp_upsert_obligation" }, 400, origin);
+        }
+        const { data, error } = await supabase.rpc("rpc_cmp_upsert_obligation_v1", {
+          p_tenant_id: tenantId,
+          p_obligation_id: obId,
+          p_code: String(payload.code ?? ""),
+          p_title: String(payload.title ?? ""),
+          p_description: String(payload.description ?? ""),
+          p_domain_category: String(payload.domain_category ?? "OTHER"),
+          p_legal_source_ref: String(payload.legal_source_ref ?? ""),
+          p_regulatory_obligation_id: regObId,
+          p_regulatory_source_id: regSrcId,
+          p_scope_type: String(payload.scope_type ?? "COMPANY"),
+          p_department_id: deptId,
+          p_branch_id: branchId,
+          p_assigned_employee_id: empId,
+          p_recurrence: String(payload.recurrence ?? "NONE"),
+          p_due_date: String(payload.due_date ?? ""),
+          p_reminder_days_before: Number(payload.reminder_days_before ?? 14),
+          p_severity: String(payload.severity ?? "HIGH"),
+        });
+        if (error) return jsonResponse({ error: error.message }, 403, origin);
+        return jsonResponse(data, 200, origin);
+      }
+      case "cmp_update_obligation_status": {
+        const obId = String(payload.obligation_id ?? "").trim();
+        if (!isUuid(obId)) return jsonResponse({ error: "Invalid obligation_id in cmp_update_obligation_status" }, 400, origin);
+        const { data, error } = await supabase.rpc("rpc_cmp_update_obligation_status_v1", {
+          p_tenant_id: tenantId,
+          p_obligation_id: obId,
+          p_target_status: String(payload.target_status ?? ""),
+          p_notes: String(payload.notes ?? ""),
+        });
+        if (error) return jsonResponse({ error: error.message }, 403, origin);
+        return jsonResponse(data, 200, origin);
+      }
+      case "cmp_evidence_upload_url": {
+        const allowedMimes = new Set([
+          "application/pdf", "image/png", "image/jpeg", "image/webp",
+          "application/msword",
+          "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+          "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+          "text/csv", "text/plain",
+        ]);
+        const entityType = String(payload.entity_type ?? "OBLIGATION").trim().toUpperCase();
+        const entityId = String(payload.entity_id ?? "").trim();
+        const mimeType = String(payload.mime_type ?? "").trim().toLowerCase();
+        const sizeBytes = Number(payload.file_size_bytes ?? 0);
+        const rawName = String(payload.original_filename ?? "").trim().replace(/[^a-zA-Z0-9._-]/g, "_");
+        if (!isUuid(entityId)) return jsonResponse({ error: "Invalid entity_id in cmp_evidence_upload_url" }, 400, origin);
+        if (!allowedMimes.has(mimeType)) return jsonResponse({ error: `Unsupported MIME type: ${mimeType}` }, 400, origin);
+        if (!Number.isFinite(sizeBytes) || sizeBytes <= 0 || sizeBytes > 10485760) {
+          return jsonResponse({ error: "Evidence size must be between 1 byte and 10 MB" }, 400, origin);
+        }
+        if (rawName.length < 3 || rawName.includes("..")) {
+          return jsonResponse({ error: "Invalid evidence filename" }, 400, origin);
+        }
+        const objectPath = `${tenantId}/${entityType.toLowerCase()}/${entityId}/${crypto.randomUUID()}_${rawName}`;
+        const { data: regData, error: regErr } = await supabase.rpc("rpc_cmp_register_evidence_v1", {
+          p_tenant_id: tenantId,
+          p_entity_type: entityType,
+          p_entity_id: entityId,
+          p_title: String(payload.title ?? rawName),
+          p_storage_path: objectPath,
+          p_original_filename: rawName,
+          p_mime_type: mimeType,
+          p_file_size_bytes: sizeBytes,
+          p_sha256_checksum: String(payload.sha256_checksum ?? ""),
+        });
+        if (regErr) return jsonResponse({ error: regErr.message }, 403, origin);
+        const { data: uploadData, error: uploadErr } = await supabase.storage
+          .from("compliance-evidence-private")
+          .createSignedUploadUrl(objectPath);
+        if (uploadErr) return jsonResponse({ error: uploadErr.message }, 500, origin);
+        return jsonResponse({
+          evidence_id: regData?.evidence_id ?? "",
+          signed_upload_url: uploadData?.signedUrl ?? "",
+          ttl_seconds: 120,
+        }, 200, origin);
+      }
+      case "cmp_evidence_download_url": {
+        const evidenceId = String(payload.evidence_id ?? "").trim();
+        if (!isUuid(evidenceId)) return jsonResponse({ error: "Invalid evidence_id in cmp_evidence_download_url" }, 400, origin);
+        const { data: logData, error: logErr } = await supabase.rpc("rpc_cmp_log_evidence_access_v1", {
+          p_tenant_id: tenantId,
+          p_evidence_id: evidenceId,
+        });
+        if (logErr) return jsonResponse({ error: logErr.message }, 403, origin);
+        const path = String(logData?.storage_path ?? "").trim();
+        if (!path) return jsonResponse({ error: "No private storage path linked" }, 404, origin);
+        const { data: signedData, error: signedErr } = await supabase.storage
+          .from("compliance-evidence-private")
+          .createSignedUrl(path, 120);
+        if (signedErr) return jsonResponse({ error: signedErr.message }, 500, origin);
+        return jsonResponse({
+          evidence_id: evidenceId,
+          signed_download_url: signedData?.signedUrl ?? "",
+          ttl_seconds: 120,
+        }, 200, origin);
+      }
+      case "cmp_upsert_policy": {
+        const polId = payload.policy_id ? String(payload.policy_id).trim() : null;
+        const deptId = payload.department_id ? String(payload.department_id).trim() : null;
+        const branchId = payload.branch_id ? String(payload.branch_id).trim() : null;
+        if ((polId && !isUuid(polId)) || (deptId && !isUuid(deptId)) || (branchId && !isUuid(branchId))) {
+          return jsonResponse({ error: "Invalid UUID in cmp_upsert_policy" }, 400, origin);
+        }
+        const { data, error } = await supabase.rpc("rpc_cmp_upsert_policy_v1", {
+          p_tenant_id: tenantId,
+          p_policy_id: polId,
+          p_policy_code: String(payload.policy_code ?? ""),
+          p_title: String(payload.title ?? ""),
+          p_category: String(payload.category ?? "OTHER"),
+          p_audience_scope: String(payload.audience_scope ?? "ALL_EMPLOYEES"),
+          p_department_id: deptId,
+          p_branch_id: branchId,
+          p_requires_acknowledgment: Boolean(payload.requires_acknowledgment ?? true),
+          p_review_cycle_months: Number(payload.review_cycle_months ?? 12),
+          p_summary: String(payload.summary ?? ""),
+          p_content_body: String(payload.content_body ?? ""),
+          p_change_notes: String(payload.change_notes ?? ""),
+          p_effective_date: payload.effective_date ? String(payload.effective_date) : null,
+          p_expiration_date: payload.expiration_date ? String(payload.expiration_date) : null,
+        });
+        if (error) return jsonResponse({ error: error.message }, 403, origin);
+        return jsonResponse(data, 200, origin);
+      }
+      case "cmp_publish_policy": {
+        const verId = String(payload.version_id ?? "").trim();
+        if (!isUuid(verId)) return jsonResponse({ error: "Invalid version_id in cmp_publish_policy" }, 400, origin);
+        const { data, error } = await supabase.rpc("rpc_cmp_publish_policy_v1", {
+          p_tenant_id: tenantId,
+          p_version_id: verId,
+          p_target_status: String(payload.target_status ?? "PUBLISHED"),
+        });
+        if (error) return jsonResponse({ error: error.message }, 403, origin);
+        return jsonResponse(data, 200, origin);
+      }
+      case "cmp_acknowledge_policy": {
+        const verId = String(payload.version_id ?? "").trim();
+        if (!isUuid(verId)) return jsonResponse({ error: "Invalid version_id in cmp_acknowledge_policy" }, 400, origin);
+        const { data, error } = await supabase.rpc("rpc_cmp_acknowledge_policy_v1", {
+          p_tenant_id: tenantId,
+          p_version_id: verId,
+          p_note: String(payload.note ?? ""),
+        });
+        if (error) return jsonResponse({ error: error.message }, 403, origin);
+        return jsonResponse(data, 200, origin);
+      }
+      case "cmp_register_regulatory_change": {
+        const { data, error } = await supabase.rpc("rpc_cmp_register_regulatory_change_v1", {
+          p_tenant_id: tenantId,
+          p_regulation_number: String(payload.regulation_number ?? ""),
+          p_title: String(payload.title ?? ""),
+          p_issuing_institution: String(payload.issuing_institution ?? ""),
+          p_category: String(payload.category ?? "KETENAGAKERJAAN"),
+          p_publication_date: payload.publication_date ? String(payload.publication_date) : null,
+          p_effective_date: payload.effective_date ? String(payload.effective_date) : null,
+          p_change_summary: String(payload.change_summary ?? ""),
+          p_affected_process: String(payload.affected_process ?? ""),
+          p_target_module: String(payload.target_module ?? "HR"),
+          p_impact_note: String(payload.impact_note ?? ""),
+          p_recommended_action: String(payload.recommended_action ?? ""),
+          p_due_date: payload.due_date ? String(payload.due_date) : null,
+        });
+        if (error) return jsonResponse({ error: error.message }, 403, origin);
+        return jsonResponse(data, 200, origin);
+      }
+      case "cmp_upsert_regulatory_impact": {
+        const impactId = String(payload.impact_id ?? "").trim();
+        if (!isUuid(impactId)) return jsonResponse({ error: "Invalid impact_id in cmp_upsert_regulatory_impact" }, 400, origin);
+        const { data, error } = await supabase.rpc("rpc_cmp_upsert_regulatory_impact_v1", {
+          p_tenant_id: tenantId,
+          p_impact_id: impactId,
+          p_status: String(payload.status ?? "DALAM_PROSES"),
+          p_review_note: String(payload.review_note ?? ""),
+          p_recommended_action: String(payload.recommended_action ?? ""),
+        });
+        if (error) return jsonResponse({ error: error.message }, 403, origin);
+        return jsonResponse(data, 200, origin);
+      }
+      case "cmp_upsert_audit": {
+        const auditId = payload.audit_id ? String(payload.audit_id).trim() : null;
+        const deptId = payload.department_id ? String(payload.department_id).trim() : null;
+        const branchId = payload.branch_id ? String(payload.branch_id).trim() : null;
+        if ((auditId && !isUuid(auditId)) || (deptId && !isUuid(deptId)) || (branchId && !isUuid(branchId))) {
+          return jsonResponse({ error: "Invalid UUID in cmp_upsert_audit" }, 400, origin);
+        }
+        const { data, error } = await supabase.rpc("rpc_cmp_upsert_audit_v1", {
+          p_tenant_id: tenantId,
+          p_audit_id: auditId,
+          p_audit_code: String(payload.audit_code ?? ""),
+          p_title: String(payload.title ?? ""),
+          p_audit_type: String(payload.audit_type ?? "INTERNAL_HR"),
+          p_scope_summary: String(payload.scope_summary ?? ""),
+          p_department_id: deptId,
+          p_branch_id: branchId,
+          p_scheduled_date: payload.scheduled_date ? String(payload.scheduled_date) : null,
+          p_status: String(payload.status ?? "PLANNED"),
+          p_summary_notes: String(payload.summary_notes ?? ""),
+        });
+        if (error) return jsonResponse({ error: error.message }, 403, origin);
+        return jsonResponse(data, 200, origin);
+      }
+      case "cmp_upsert_finding": {
+        const auditId = String(payload.audit_id ?? "").trim();
+        const ownerEmpId = payload.owner_employee_id ? String(payload.owner_employee_id).trim() : null;
+        if (!isUuid(auditId) || (ownerEmpId && !isUuid(ownerEmpId))) {
+          return jsonResponse({ error: "Invalid UUID in cmp_upsert_finding" }, 400, origin);
+        }
+        const { data, error } = await supabase.rpc("rpc_cmp_upsert_finding_v1", {
+          p_tenant_id: tenantId,
+          p_audit_id: auditId,
+          p_title: String(payload.title ?? ""),
+          p_description: String(payload.description ?? ""),
+          p_severity: String(payload.severity ?? "MINOR"),
+          p_owner_employee_id: ownerEmpId,
+          p_due_date: payload.due_date ? String(payload.due_date) : null,
+          p_capa_title: String(payload.capa_title ?? ""),
+          p_capa_action_plan: String(payload.capa_action_plan ?? ""),
+        });
+        if (error) return jsonResponse({ error: error.message }, 403, origin);
+        return jsonResponse(data, 200, origin);
+      }
+      case "cmp_transition_capa": {
+        const capaId = String(payload.capa_id ?? "").trim();
+        if (!isUuid(capaId)) return jsonResponse({ error: "Invalid capa_id in cmp_transition_capa" }, 400, origin);
+        const { data, error } = await supabase.rpc("rpc_cmp_transition_capa_v1", {
+          p_tenant_id: tenantId,
+          p_capa_id: capaId,
+          p_target_status: String(payload.target_status ?? "IN_PROGRESS"),
+          p_notes: String(payload.notes ?? ""),
+        });
+        if (error) return jsonResponse({ error: error.message }, 403, origin);
+        return jsonResponse(data, 200, origin);
+      }
+      case "cmp_process_alerts": {
+        const { data, error } = await supabase.rpc("rpc_cmp_process_alerts_v1", {
+          p_tenant_id: tenantId,
+        });
+        if (error) return jsonResponse({ error: error.message }, 403, origin);
+        return jsonResponse(data, 200, origin);
+      }
+      case "cmp_export_report": {
+        const { data, error } = await supabase.rpc("rpc_cmp_export_report_v1", {
+          p_tenant_id: tenantId,
+          p_report_type: String(payload.report_type ?? "OVERVIEW"),
+        });
+        if (error) return jsonResponse({ error: error.message }, 403, origin);
+        return jsonResponse(data, 200, origin);
+      }
+      case "int_dashboard": {
+        const branchId = payload.branch_id ? String(payload.branch_id).trim() : null;
+        const deptId = payload.department_id ? String(payload.department_id).trim() : null;
+        const divId = payload.division_id ? String(payload.division_id).trim() : null;
+        const levelId = payload.job_level_id ? String(payload.job_level_id).trim() : null;
+        if ((branchId && !isUuid(branchId)) || (deptId && !isUuid(deptId)) || (divId && !isUuid(divId)) || (levelId && !isUuid(levelId))) {
+          return jsonResponse({ error: "Invalid filter UUID in int_dashboard" }, 400, origin);
+        }
+        const { data, error } = await supabase.rpc("rpc_int_get_dashboard_v1", {
+          p_tenant_id: tenantId,
+          p_start_date: payload.start_date ? String(payload.start_date) : null,
+          p_end_date: payload.end_date ? String(payload.end_date) : null,
+          p_branch_id: branchId,
+          p_department_id: deptId,
+          p_division_id: divId,
+          p_job_level_id: levelId,
+          p_employment_type: payload.employment_type ? String(payload.employment_type) : null,
+        });
+        if (error) return jsonResponse({ error: error.message }, 403, origin);
+        return jsonResponse(data, 200, origin);
+      }
+      case "int_refresh_snapshots": {
+        const { data, error } = await supabase.rpc("rpc_int_refresh_monthly_snapshots_v1", {
+          p_tenant_id: tenantId,
+          p_months_back: Number(payload.months_back ?? 6),
+        });
+        if (error) return jsonResponse({ error: error.message }, 403, origin);
+        return jsonResponse(data, 200, origin);
+      }
+      case "int_run_forecast": {
+        const deptId = payload.department_id ? String(payload.department_id).trim() : null;
+        if (deptId && !isUuid(deptId)) {
+          return jsonResponse({ error: "Invalid department_id in int_run_forecast" }, 400, origin);
+        }
+        const { data, error } = await supabase.rpc("rpc_int_run_forecast_v1", {
+          p_tenant_id: tenantId,
+          p_metric_code: String(payload.metric_code ?? "HEADCOUNT"),
+          p_horizon_months: Number(payload.horizon_months ?? 6),
+          p_method: String(payload.method ?? "LINEAR_TREND"),
+          p_department_id: deptId,
+          p_assumption_note: String(payload.assumption_note ?? ""),
+        });
+        if (error) return jsonResponse({ error: error.message }, 403, origin);
+        return jsonResponse(data, 200, origin);
+      }
+      case "int_save_scenario": {
+        const deptId = payload.department_id ? String(payload.department_id).trim() : null;
+        if (deptId && !isUuid(deptId)) {
+          return jsonResponse({ error: "Invalid department_id in int_save_scenario" }, 400, origin);
+        }
+        const { data, error } = await supabase.rpc("rpc_int_save_scenario_v1", {
+          p_tenant_id: tenantId,
+          p_scenario_name: String(payload.scenario_name ?? ""),
+          p_planning_period: String(payload.planning_period ?? "Q1–Q2"),
+          p_department_id: deptId,
+          p_additional_hires: Number(payload.additional_hires ?? 0),
+          p_attrition_delta_pct: Number(payload.attrition_delta_pct ?? 0),
+          p_overtime_reduction_pct: Number(payload.overtime_reduction_pct ?? 0),
+          p_salary_change_pct: Number(payload.salary_change_pct ?? 0),
+          p_note: String(payload.note ?? ""),
+        });
+        if (error) return jsonResponse({ error: error.message }, 403, origin);
+        return jsonResponse(data, 200, origin);
+      }
+      case "int_evaluate_risks": {
+        const { data, error } = await supabase.rpc("rpc_int_evaluate_risks_v1", {
+          p_tenant_id: tenantId,
+        });
+        if (error) return jsonResponse({ error: error.message }, 403, origin);
+        return jsonResponse(data, 200, origin);
+      }
+      case "int_update_insight_action": {
+        const insightId = String(payload.insight_id ?? "").trim();
+        const assignedEmpId = payload.assigned_employee_id ? String(payload.assigned_employee_id).trim() : null;
+        if (!isUuid(insightId) || (assignedEmpId && !isUuid(assignedEmpId))) {
+          return jsonResponse({ error: "Invalid UUID in int_update_insight_action" }, 400, origin);
+        }
+        const { data, error } = await supabase.rpc("rpc_int_update_insight_action_v1", {
+          p_tenant_id: tenantId,
+          p_insight_id: insightId,
+          p_action_status: String(payload.action_status ?? "ACKNOWLEDGED"),
+          p_assigned_employee_id: assignedEmpId,
+          p_action_plan: String(payload.action_plan ?? ""),
+          p_due_date: payload.due_date ? String(payload.due_date) : null,
+          p_follow_up_note: String(payload.follow_up_note ?? ""),
+          p_resolution_note: String(payload.resolution_note ?? ""),
+        });
+        if (error) return jsonResponse({ error: error.message }, 403, origin);
+        return jsonResponse(data, 200, origin);
+      }
+      case "int_upsert_settings": {
+        const { data, error } = await supabase.rpc("rpc_int_upsert_settings_v1", {
+          p_tenant_id: tenantId,
+          p_small_group_min_size: Number(payload.small_group_min_size ?? 5),
+          p_min_forecast_history_months: Number(payload.min_forecast_history_months ?? 3),
+          p_attendance_risk_pct_threshold: Number(payload.attendance_risk_pct_threshold ?? 90),
+          p_overtime_risk_hours_threshold: Number(payload.overtime_risk_hours_threshold ?? 40),
+          p_attrition_risk_pct_threshold: Number(payload.attrition_risk_pct_threshold ?? 5),
+          p_compliance_risk_pct_threshold: Number(payload.compliance_risk_pct_threshold ?? 80),
+        });
+        if (error) return jsonResponse({ error: error.message }, 403, origin);
+        return jsonResponse(data, 200, origin);
+      }
+      case "int_record_export": {
+        const { data, error } = await supabase.rpc("rpc_int_record_export_v1", {
+          p_tenant_id: tenantId,
+          p_export_format: String(payload.export_format ?? "CSV"),
+          p_file_name: String(payload.file_name ?? ""),
+          p_row_count: Number(payload.row_count ?? 0),
+          p_file_size_bytes: Number(payload.file_size_bytes ?? 0),
+          p_sha256_checksum: String(payload.sha256_checksum ?? ""),
+        });
+        if (error) return jsonResponse({ error: error.message }, 403, origin);
+        return jsonResponse(data, 200, origin);
+      }
       default:
         return jsonResponse({ error: `Unsupported action: ${action}` }, 400, origin);
     }
